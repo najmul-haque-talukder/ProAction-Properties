@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Submit a Short-Sale Property — ProAction Properties</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/regular/rounded.css" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/solid/rounded.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="public-intake-body">
+  <div class="intake-shell">
+    <div class="intake-header">
+      <div class="brand" style="border-bottom:none;padding:0;margin:0;">
+        <div class="brand-mark"><i class="fi fi-sr-home"></i></div>
+        <div>
+          <div class="brand-name" style="color:var(--text);">ProAction Properties</div>
+          <div class="brand-sub" style="color:var(--text-muted);">Short-Sale Property Intake Portal</div>
+        </div>
+      </div>
+      <a href="/" class="btn btn-secondary btn-sm"><i class="fi fi-rr-user"></i> Team CRM Login</a>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-title-icon"><i class="fi fi-sr-building"></i></div>
+          <div>
+            <h1 class="card-title" style="font-size:18px;">Submit Property for Short-Sale Review</h1>
+            <div style="font-size:12.5px;color:var(--text-muted);">Wholesalers, agents, or homeowners can submit a property directly into Stage 1: New Lead.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="intakeSuccess" class="hidden" style="background:var(--success-soft);border:1px solid #bbead0;color:var(--success);padding:16px;border-radius:12px;margin-bottom:14px;">
+          <div style="font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;">
+            <i class="fi fi-sr-check-circle"></i> Property Lead Submitted!
+          </div>
+          <p style="margin:6px 0 0;font-size:13px;">Your submission has been added to the ProAction Properties pipeline under Stage 1 (New Lead) with all stage checklists initialized.</p>
+        </div>
+
+        <form id="publicLeadForm" class="form-grid">
+          <div class="form-group full">
+            <label>Property Street Address *</label>
+            <input id="lfAddress" class="input" placeholder="e.g. 418 Oakridge Drive" required />
+          </div>
+          <div class="form-group"><label>City</label><input id="lfCity" class="input" placeholder="Tampa" /></div>
+          <div class="form-group">
+            <label>State / ZIP</label>
+            <div style="display:flex;gap:8px;">
+              <input id="lfState" class="input" placeholder="FL" style="width:80px;" />
+              <input id="lfZip" class="input" placeholder="33604" />
+            </div>
+          </div>
+          <div class="form-group"><label>Seller Full Name</label><input id="lfSellerName" class="input" placeholder="Homeowner Name" /></div>
+          <div class="form-group"><label>Seller Phone</label><input id="lfSellerPhone" class="input" placeholder="(555) 123-4567" /></div>
+          <div class="form-group"><label>Seller Email</label><input id="lfSellerEmail" type="email" class="input" placeholder="seller@example.com" /></div>
+          <div class="form-group"><label>Referral / Wholesaler Source</label><input id="lfReferral" class="input" value="Website Lead Form" placeholder="Wholesaler Name / Website" /></div>
+          <div class="form-group"><label>Lender / Servicer Name</label><input id="lfLender" class="input" placeholder="e.g. Mr. Cooper, Wells Fargo" /></div>
+          <div class="form-group"><label>Estimated Mortgage Balance ($)</label><input id="lfBalance" type="number" class="input" placeholder="350000" /></div>
+          <div class="form-group"><label>Estimated Property Value ($)</label><input id="lfValue" type="number" class="input" placeholder="315000" /></div>
+          <div class="form-group"><label>Foreclosure Auction Date (if scheduled)</label><input id="lfForeclosure" type="date" class="input" /></div>
+          <div class="form-group full">
+            <label>Situation &amp; Property Notes</label>
+            <textarea id="lfNotes" class="textarea" placeholder="Seller motivation, condition, auction status..."></textarea>
+          </div>
+          <div class="form-group full">
+            <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">
+              <i class="fi fi-rr-plus"></i> Submit Property to ProAction Properties
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('publicLeadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/leads/intake', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            address: document.getElementById('lfAddress').value.trim(),
+            city: document.getElementById('lfCity').value.trim(),
+            state: document.getElementById('lfState').value.trim(),
+            zip: document.getElementById('lfZip').value.trim(),
+            sellerName: document.getElementById('lfSellerName').value.trim(),
+            sellerPhone: document.getElementById('lfSellerPhone').value.trim(),
+            sellerEmail: document.getElementById('lfSellerEmail').value.trim(),
+            referralSource: document.getElementById('lfReferral').value.trim() || 'Website Lead Form',
+            lenderName: document.getElementById('lfLender').value.trim(),
+            mortgageBalance: document.getElementById('lfBalance').value || null,
+            estimatedValue: document.getElementById('lfValue').value || null,
+            foreclosureDate: document.getElementById('lfForeclosure').value || null,
+            foreclosureNotes: document.getElementById('lfNotes').value.trim()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Submission failed');
+        document.getElementById('intakeSuccess').classList.remove('hidden');
+        e.target.reset();
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

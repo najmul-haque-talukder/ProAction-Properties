@@ -1,0 +1,163 @@
+{
+  "pipelineName": "ProAction Properties — Short-Sale Pipeline",
+  "version": "1.0.0",
+  "stages": [
+    {
+      "position": 1,
+      "name": "New Lead",
+      "description": "Wholesaler or other source submits the property.",
+      "standardChecklist": [
+        "Enter property information",
+        "Enter seller contact information",
+        "Identify referral source",
+        "Assign lead to team member"
+      ]
+    },
+    {
+      "position": 2,
+      "name": "Seller Contacted",
+      "description": "Speak with the seller, determine interest and viability, and schedule a property visit.",
+      "standardChecklist": [
+        "Contact seller",
+        "Determine seller's situation and motivation",
+        "Discuss potential short sale",
+        "Determine preliminary viability",
+        "Schedule property visit"
+      ]
+    },
+    {
+      "position": 3,
+      "name": "Property Evaluation",
+      "description": "Complete inspection, photographs, repair estimate, title review, and property valuation.",
+      "standardChecklist": [
+        "Complete property visit",
+        "Take interior and exterior photos",
+        "Prepare repair estimate",
+        "Determine property value",
+        "Review title information",
+        "Determine whether to proceed"
+      ]
+    },
+    {
+      "position": 4,
+      "name": "Seller Signed",
+      "description": "Obtain appropriate authorizations and agreements.",
+      "standardChecklist": [
+        "Obtain seller signatures",
+        "Obtain authorization to release information",
+        "Complete required agreements",
+        "Upload signed documents"
+      ]
+    },
+    {
+      "position": 5,
+      "name": "Short Sale Started",
+      "description": "List the property on MLS, obtain a purchase contract, and send the new contract to the title company.",
+      "standardChecklist": [
+        "List property on MLS",
+        "Obtain purchase contract",
+        "Send contract to title company",
+        "Open title file"
+      ]
+    },
+    {
+      "position": 6,
+      "name": "Create Short Sale Package",
+      "description": "Collect and organize all documentation needed for lender submission.",
+      "standardChecklist": [
+        "Listing Agreement",
+        "Cover Letter",
+        "Authorization to Release Information",
+        "Purchase Contract",
+        "Hardship Letter",
+        "Short Sale Application",
+        "BPO / Valuation Information",
+        "Repair Estimate",
+        "Home Inspection Report with Photos",
+        "Buyer's Representation Agreement",
+        "Order Preliminary HUD / Estimated Settlement Statement",
+        "Review package for completeness",
+        "Submit package to lender"
+      ]
+    },
+    {
+      "position": 7,
+      "name": "Lender Communication",
+      "description": "Manage lender communication, additional requests, appraiser coordination, and negotiations.",
+      "standardChecklist": [
+        "Confirm lender received package",
+        "Identify assigned lender representative",
+        "Follow up with lender",
+        "Respond to document requests",
+        "Coordinate appraiser request",
+        "Handle lender counteroffers",
+        "Record all communication and next follow-up date"
+      ]
+    },
+    {
+      "position": 8,
+      "name": "Appraiser Meeting",
+      "description": "Coordinate and attend the lender's appraisal or BPO appointment.",
+      "standardChecklist": [
+        "Confirm appraisal/BPO appointment",
+        "Coordinate property access",
+        "Meet appraiser or BPO agent",
+        "Provide supporting property information and factual repair documentation as appropriate",
+        "Confirm appraisal/BPO is completed"
+      ]
+    },
+    {
+      "position": 9,
+      "name": "Appraisal Value Follow-Up",
+      "description": "Contact the lender to determine whether the appraisal/BPO value has been received and reviewed.",
+      "standardChecklist": [
+        "Follow up with lender",
+        "Confirm appraisal/BPO completion",
+        "Request valuation status or value if lender will disclose it",
+        "Record lender's response",
+        "Determine next steps"
+      ]
+    },
+    {
+      "position": 10,
+      "name": "Lender Approval",
+      "description": "Once the appraisal value is received, determine whether it is acceptable and request short-sale approval.",
+      "standardChecklist": [
+        "Review appraisal/BPO value if available",
+        "Determine whether value is acceptable",
+        "Request approval from lender",
+        "Negotiate counteroffers if needed",
+        "Receive written short-sale approval",
+        "Review approval conditions",
+        "Confirm approval expiration date",
+        "Forward approval to title company"
+      ]
+    },
+    {
+      "position": 11,
+      "name": "Closing",
+      "description": "Complete title, financing, and closing requirements.",
+      "standardChecklist": [
+        "Confirm title requirements",
+        "Confirm buyer financing or proof of funds",
+        "Verify lender approval conditions",
+        "Review final settlement statement",
+        "Schedule closing",
+        "Confirm all parties are ready to close"
+      ]
+    },
+    {
+      "position": 12,
+      "name": "Closed / Funded",
+      "description": "Verify closing, disbursement, and compensation.",
+      "standardChecklist": [
+        "Confirm closing completed",
+        "Confirm funds disbursed",
+        "Obtain final settlement statement",
+        "Verify compensation received",
+        "Reconcile transaction expenses",
+        "Mark property as closed"
+      ]
+    }
+  ]
+}

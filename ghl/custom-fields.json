@@ -1,0 +1,24 @@
+{
+  "customFieldGroup": "ProAction Short-Sale Property Details",
+  "fields": [
+    { "key": "property_address", "name": "Property Address", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "property_city", "name": "Property City", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "property_state", "name": "Property State", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "property_zip", "name": "Property ZIP", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "parcel_id", "name": "Parcel / APN", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "referral_source", "name": "Referral Source", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "estimated_value", "name": "Estimated Property Value", "dataType": "MONETARY", "model": "opportunity" },
+    { "key": "estimated_repairs", "name": "Estimated Repairs", "dataType": "MONETARY", "model": "opportunity" },
+    { "key": "mortgage_balance", "name": "Mortgage Balance", "dataType": "MONETARY", "model": "opportunity" },
+    { "key": "lender_name", "name": "Lender / Servicer Name", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "lender_rep_name", "name": "Assigned Lender Representative", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "lender_rep_contact", "name": "Lender Rep Phone / Email", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "loan_number", "name": "Loan Number", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "mls_number", "name": "MLS Number", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "title_company", "name": "Title Company", "dataType": "TEXT", "model": "opportunity" },
+    { "key": "foreclosure_date", "name": "Foreclosure Auction Date", "dataType": "DATE", "model": "opportunity" },
+    { "key": "foreclosure_last_postponement_verified", "name": "Last Verified Postponement Date", "dataType": "DATE", "model": "opportunity" },
+    { "key": "approval_expiration_date", "name": "Short-Sale Approval Expiration Date", "dataType": "DATE", "model": "opportunity" },
+    { "key": "checklist_progress_summary", "name": "Current Stage Checklist Progress", "dataType": "TEXT", "model": "opportunity" }
+  ]
+}

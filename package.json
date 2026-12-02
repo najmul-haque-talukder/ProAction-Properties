@@ -1,0 +1,25 @@
+{
+  "name": "proaction-properties-ghl-crm",
+  "version": "1.0.0",
+  "description": "ProAction Properties Short-Sale Pipeline, Customizable Stage Checklists & GoHighLevel Integration CRM",
+  "main": "server/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "node server/index.js",
+    "start": "node server/index.js",
+    "test": "node --test tests/api.test.js"
+  },
+  "keywords": [
+    "gohighlevel",
+    "crm",
+    "real-estate",
+    "short-sale",
+    "checklists"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "@flaticon/flaticon-uicons": "^3.3.1",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1"
+  }
+}

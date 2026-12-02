@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProAction Properties — Short-Sale Pipeline &amp; Checklist CRM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/regular/rounded.css" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/solid/rounded.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth Screen (Shown when not logged in) -->
+  <div id="authScreen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark"><i class="fi fi-sr-home"></i></div>
+        <div>
+          <div class="brand-name" style="color:var(--text);font-size:18px;">ProAction Properties</div>
+          <div class="brand-sub" style="color:var(--text-muted);">Short-Sale Pipeline &amp; Checklist CRM</div>
+        </div>
+      </div>
+
+      <div id="authNotice" class="auth-notice hidden"></div>
+      <div id="authError" class="auth-error hidden"></div>
+      <div id="authSuccess" class="auth-success hidden"></div>
+
+      <div class="auth-tabs" id="authTabs">
+        <button class="auth-tab active" id="tabLoginBtn" type="button">Sign In</button>
+        <button class="auth-tab" id="tabRegisterBtn" type="button">Create Account</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="auth-form">
+        <div class="form-group">
+          <label for="loginEmail">Email Address</label>
+          <input id="loginEmail" type="email" class="input" placeholder="you@proactionproperties.com" autocomplete="email" required />
+        </div>
+        <div class="form-group">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label for="loginPassword">Password</label>
+            <button type="button" id="openForgotPwBtn" class="text-link-btn">Forgot password?</button>
+          </div>
+          <div class="password-wrap">
+            <input id="loginPassword" type="password" class="input" placeholder="Enter your password" autocomplete="current-password" required />
+            <button type="button" class="pw-toggle-btn" data-toggle-pw="loginPassword" aria-label="Show password">
+              <i class="fi fi-rr-eye"></i>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;margin-top:4px;">
+          <i class="fi fi-rr-unlock"></i>
+          <span>Sign In to CRM</span>
+        </button>
+      </form>
+
+      <!-- Register / First Admin Setup Form -->
+      <form id="registerForm" class="auth-form hidden">
+        <div class="form-group">
+          <label for="regName">Full Name *</label>
+          <input id="regName" class="input" placeholder="Your Full Name" required />
+        </div>
+        <div class="form-group">
+          <label for="regEmail">Email Address *</label>
+          <input id="regEmail" type="email" class="input" placeholder="you@proactionproperties.com" autocomplete="email" required />
+        </div>
+        <div class="form-group" id="regRoleGroup">
+          <label for="regRole">Team Role</label>
+          <select id="regRole" class="input-select">
+            <option value="Transaction Coordinator">Transaction Coordinator</option>
+            <option value="Acquisitions">Acquisitions</option>
+            <option value="Field Inspector">Field Inspector</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="regTitle">Job Title</label>
+          <input id="regTitle" class="input" placeholder="e.g. Short-Sale Coordinator" />
+        </div>
+        <div class="form-group">
+          <label for="regPassword">Password (min 6 chars) *</label>
+          <div class="password-wrap">
+            <input id="regPassword" type="password" class="input" minlength="6" placeholder="Create a strong password" autocomplete="new-password" required />
+            <button type="button" class="pw-toggle-btn" data-toggle-pw="regPassword" aria-label="Show password">
+              <i class="fi fi-rr-eye"></i>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;margin-top:4px;">
+          <i class="fi fi-rr-user"></i>
+          <span id="regSubmitLabel">Create Account</span>
+        </button>
+      </form>
+
+      <!-- Forgot & Reset Password Panel -->
+      <div id="forgotPanel" class="hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <h3 style="margin:0;font-size:15.5px;">Reset Your Password</h3>
+          <button type="button" id="backToLoginBtn" class="text-link-btn">
+            <i class="fi fi-rr-arrow-left"></i> Back to Sign In
+          </button>
+        </div>
+
+        <form id="forgotRequestForm" class="auth-form">
+          <div class="form-group">
+            <label for="forgotEmail">Account Email Address</label>
+            <input id="forgotEmail" type="email" class="input" placeholder="you@proactionproperties.com" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:10px;">
+            <i class="fi fi-rr-envelope"></i>
+            <span>Send Reset Code</span>
+          </button>
+        </form>
+
+        <form id="resetConfirmForm" class="auth-form hidden" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+          <div class="form-group">
+            <label for="resetCodeInput">6-Digit Reset Code</label>
+            <input id="resetCodeInput" class="input" placeholder="Enter 6-digit code" maxlength="6" required />
+          </div>
+          <div class="form-group">
+            <label for="resetNewPassword">New Password (min 6 chars)</label>
+            <div class="password-wrap">
+              <input id="resetNewPassword" type="password" class="input" minlength="6" placeholder="Enter new password" autocomplete="new-password" required />
+              <button type="button" class="pw-toggle-btn" data-toggle-pw="resetNewPassword" aria-label="Show password">
+                <i class="fi fi-rr-eye"></i>
+              </button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:10px;">
+            <i class="fi fi-rr-key"></i>
+            <span>Reset Password</span>
+          </button>
+        </form>
+      </div>
+
+      <div class="auth-footer-link">
+        <a href="/lead-form.html" target="_blank"><i class="fi fi-rr-building"></i> Public Website Property Submission Form</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authenticated App Shell -->
+  <div id="app" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <i class="fi fi-sr-home"></i>
+        </div>
+        <div>
+          <div class="brand-name">ProAction</div>
+          <div class="brand-sub">Track. Negotiate. Close.</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="dashboard">
+          <i class="fi fi-rr-home nav-fi"></i>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="pipeline">
+          <i class="fi fi-rr-apps nav-fi"></i>
+          <span>Short-Sale Pipeline</span>
+        </button>
+        <button class="nav-item" data-view="templates">
+          <i class="fi fi-rr-list-check nav-fi"></i>
+          <span>Checklist Templates</span>
+        </button>
+        <button class="nav-item" data-view="accountability">
+          <i class="fi fi-rr-calendar-clock nav-fi"></i>
+          <span>Team &amp; Reminders</span>
+        </button>
+        <button class="nav-item" data-view="ghl">
+          <i class="fi fi-rr-link-alt nav-fi"></i>
+          <span>GoHighLevel Sync</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-promo-card">
+        <div class="promo-icon-wrap">
+          <i class="fi fi-sr-rocket-lunch"></i>
+        </div>
+        <div class="promo-title">Consistent deal visibility on every short sale.</div>
+        <div class="promo-sub">Checklists, lender updates and foreclosure alerts — all in one place.</div>
+        <a href="/lead-form.html" target="_blank" class="btn btn-promo btn-sm">
+          <i class="fi fi-rr-arrow-up-right-from-square"></i>
+          <span>Website Lead Form</span>
+        </a>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="user-switcher-row">
+          <div class="user-avatar-chip" id="loggedUserAvatar">U</div>
+          <div style="flex:1;min-width:0;">
+            <div id="loggedUserName" class="sidebar-user-name">User</div>
+            <div id="loggedUserRole" class="sidebar-user-role">Role</div>
+          </div>
+          <button id="changePasswordBtn" class="sidebar-icon-btn" title="Change Password">
+            <i class="fi fi-rr-settings"></i>
+          </button>
+          <button id="logoutBtn" class="sidebar-icon-btn" title="Sign Out">
+            <i class="fi fi-rr-sign-out-alt"></i>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div>
+            <h1 id="viewTitle" class="page-title">Welcome back!</h1>
+            <div id="viewSubtitle" class="page-subtitle">Here's an overview of your short-sale pipeline, checklists and upcoming deadlines.</div>
+          </div>
+          <span id="ghlEmbedBadge" class="badge badge-info hidden"><i class="fi fi-rr-link-alt"></i> GoHighLevel Embedded</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="search-wrap">
+            <i class="fi fi-rr-search search-icon"></i>
+            <input id="globalSearchInput" type="search" class="input-search" placeholder="Search address, seller, lender..." />
+          </div>
+          <button id="topAlertsBellBtn" class="icon-bell-btn" title="Alerts &amp; Reminders">
+            <i class="fi fi-rr-bell"></i>
+            <span id="topAlertDot" class="bell-badge hidden">0</span>
+          </button>
+          <button id="newPropertyBtn" class="btn btn-primary">
+            <i class="fi fi-rr-plus"></i>
+            <span>New Property Lead</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="toastContainer" class="toast-container"></div>
+      <section id="viewContent" class="view-content"></section>
+    </main>
+  </div>
+
+  <!-- Modal Container -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div id="modalCard" class="modal-card"></div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
