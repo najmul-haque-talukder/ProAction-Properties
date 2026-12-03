@@ -76,7 +76,7 @@ function setupTestApp(options = {}) {
         if (typeof chunk === 'function') chunk();
         else if (typeof encoding === 'function') encoding();
         else if (typeof cb === 'function') cb();
-        resolve({ status: res.statusCode, headers: res.getHeaders(), text, json });
+        resolve({ status: res.statusCode, headers: res.getHeaders(), text, json, buffer: raw });
         return origEnd();
       };
 
@@ -460,6 +460,330 @@ test('Document upload enforces role-based access restrictions, reminders, forecl
     const flaticonReg = await srv.request('GET', '/vendor/flaticon/css/regular/rounded.css');
     assert.equal(flaticonReg.status, 200);
     assert.ok(flaticonReg.text.includes('uicons-regular-rounded'));
+  } finally {
+    srv.close();
+  }
+});
+
+test('Supports creating custom pipelines and stages, isolated stage checklists, and bottom scrollbar layout', async () => {
+  const srv = setupTestApp();
+  try {
+    const adminLogin = await srv.request('POST', '/api/auth/login', {
+      body: { email: 'amtaylor80@gmail.com', password: 'Amtaylor80@' }
+    });
+    const token = adminLogin.json.token;
+
+    // Default pipeline must be named "ProAction Properties"
+    const listPip = (await srv.request('GET', '/api/pipelines', { token })).json;
+    assert.equal(listPip.pipelines[0].name, 'ProAction Properties');
+    assert.equal(listPip.pipelines[0].is_default, 1);
+
+    // 1. Create a brand new pipeline with initial stages
+    const pipRes = await srv.request('POST', '/api/pipelines', {
+      token,
+      body: {
+        name: 'Wholesale Acquisitions',
+        description: 'Direct cash wholesale pipeline',
+        stages: [
+          { name: 'New Wholesale Lead', description: 'Incoming deal', checklist: ['Verify ARV', 'Check seller motivation'] },
+          { name: 'Under Contract', description: 'Executed AB contract', checklist: ['Send to title'] }
+        ]
+      }
+    });
+    assert.equal(pipRes.status, 201);
+    const customPip = pipRes.json.pipeline;
+    assert.equal(customPip.stages.length, 2);
+
+    // 2. Add a new stage to the custom pipeline
+    const addStageRes = await srv.request('POST', `/api/pipelines/${customPip.id}/stages`, {
+      token,
+      body: {
+        name: 'Buyer Assigned',
+        description: 'Dispo complete',
+        checklistItems: ['Collect EMD']
+      }
+    });
+    assert.equal(addStageRes.status, 201);
+    const stage3 = addStageRes.json.stage;
+    assert.equal(stage3.name, 'Buyer Assigned');
+
+    // 3. Edit and delete an empty temporary stage
+    const tempStage = (await srv.request('POST', `/api/pipelines/${customPip.id}/stages`, {
+      token,
+      body: { name: 'Temp Stage' }
+    })).json.stage;
+    const patchStage = await srv.request('PATCH', `/api/stages/${tempStage.id}`, {
+      token,
+      body: { name: 'Renamed Temp Stage' }
+    });
+    assert.equal(patchStage.status, 200);
+    assert.equal(patchStage.json.stage.name, 'Renamed Temp Stage');
+
+    const delStage = await srv.request('DELETE', `/api/stages/${tempStage.id}`, { token });
+    assert.equal(delStage.status, 200);
+
+    // 4. Create a property inside the new custom pipeline and verify it receives only that pipeline's 3 stages
+    const propRes = await srv.request('POST', '/api/properties', {
+      token,
+      body: {
+        pipelineId: customPip.id,
+        address: '888 Wholesale Way',
+        sellerName: 'Sam Buyer'
+      }
+    });
+    assert.equal(propRes.status, 201);
+    const prop = propRes.json.property;
+    assert.equal(prop.pipeline_id, customPip.id);
+    assert.equal(prop.current_stage_id, customPip.stages[0].id);
+
+    const propDetail = (await srv.request('GET', `/api/properties/${prop.id}`, { token })).json;
+    assert.equal(propDetail.stages.length, 3);
+    assert.equal(propDetail.stages[0].items.length, 2);
+    assert.equal(propDetail.stages[2].items.length, 1);
+
+    // 5. Verify bottom scrollbar CSS & pipeline creation controls in served static assets
+    const cssRes = await srv.request('GET', '/styles.css');
+    assert.equal(cssRes.status, 200);
+    assert.ok(cssRes.text.includes('.view-content.pipeline-active'));
+
+    const jsRes = await srv.request('GET', '/app.js');
+    assert.equal(jsRes.status, 200);
+    assert.ok(jsRes.text.includes('openNewPipelineModal'));
+    assert.ok(jsRes.text.includes('openNewStageModal'));
+  } finally {
+    srv.close();
+  }
+});
+
+test('full CRM lifecycle: contacts, 4 public forms, multi-opportunity linking, versioning, audit history, e-signature PDF, notifications & backup', async () => {
+  const srv = setupTestApp();
+  try {
+    const adminLogin = await srv.request('POST', '/api/auth/login', {
+      body: { email: 'amtaylor80@gmail.com', password: 'Amtaylor80@' }
+    });
+    const token = adminLogin.json.token;
+
+    // Register a second team member for task assignment notifications & RBAC checks
+    const tcRes = await srv.request('POST', '/api/auth/register', {
+      body: {
+        name: 'Taylor Coordinator',
+        email: 'taylor@proaction.test',
+        password: 'password123',
+        role: 'Transaction Coordinator',
+        title: 'TC'
+      }
+    });
+    assert.equal(tcRes.status, 201);
+    const tcToken = tcRes.json.token;
+    const tcUser = tcRes.json.user;
+
+    // 1. Public Form 1: New Lead Registration Form with attachment
+    const newLeadFd = new FormData();
+    newLeadFd.append('fullName', 'Jordan Seller');
+    newLeadFd.append('contactCategory', 'Seller');
+    newLeadFd.append('phone', '(555) 111-2233');
+    newLeadFd.append('email', 'jordan.seller@example.com');
+    newLeadFd.append('leadSource', 'Wholesaler');
+    newLeadFd.append('address', '742 Evergreen Terrace');
+    newLeadFd.append('city', 'Tampa');
+    newLeadFd.append('state', 'FL');
+    newLeadFd.append('zip', '33604');
+    newLeadFd.append('estimatedValue', '360000');
+    newLeadFd.append('mortgageBalance', '395000');
+    newLeadFd.append('files', new Blob(['Notice of Default PDF content'], { type: 'application/pdf' }), 'foreclosure-notice.pdf');
+
+    const nlRes = await srv.request('POST', '/api/forms/new-lead', { body: newLeadFd });
+    assert.equal(nlRes.status, 201);
+    assert.ok(nlRes.json.contact.id);
+    assert.ok(nlRes.json.propertyId);
+    assert.equal(nlRes.json.attachments.length, 1);
+
+    const sellerContactId = nlRes.json.contact.id;
+    const prop1Id = nlRes.json.propertyId;
+
+    // 2. Public Form 2: Seller Information Form for same email preserves BOTH submissions without overwriting
+    const sellerFd = new FormData();
+    sellerFd.append('fullName', 'Jordan Seller');
+    sellerFd.append('email', 'jordan.seller@example.com');
+    sellerFd.append('address', '742 Evergreen Terrace');
+    sellerFd.append('city', 'Tampa');
+    sellerFd.append('state', 'FL');
+    sellerFd.append('zip', '33604');
+    sellerFd.append('occupancy', 'Owner-Occupied');
+    sellerFd.append('hardshipReason', 'Medical bills & job transition');
+    sellerFd.append('propertyId', prop1Id);
+
+    const slRes = await srv.request('POST', '/api/forms/seller', { body: sellerFd });
+    assert.equal(slRes.status, 201);
+    assert.equal(slRes.json.contact.id, sellerContactId);
+
+    const contactDetail = (await srv.request('GET', `/api/contacts/${sellerContactId}`, { token })).json;
+    assert.equal(contactDetail.submissions.length, 2, 'Both public form submissions must be preserved');
+
+    // 3. Public Forms 3 & 4: Buyer & Investor Information Forms
+    const buyerFd = new FormData();
+    buyerFd.append('fullName', 'Morgan Buyer');
+    buyerFd.append('email', 'morgan.buyer@example.com');
+    buyerFd.append('maxBudget', '420000');
+    buyerFd.append('financingType', 'Conventional');
+    buyerFd.append('preApprovalLender', 'Chase Home Lending');
+    const byRes = await srv.request('POST', '/api/forms/buyer', { body: buyerFd });
+    assert.equal(byRes.status, 201);
+    assert.equal(byRes.json.contact.category, 'Buyer');
+
+    const investorFd = new FormData();
+    investorFd.append('fullName', 'Devon Investor');
+    investorFd.append('companyName', 'Suncoast Capital LLC');
+    investorFd.append('phone', '813-555-9000');
+    investorFd.append('maxBudget', '650000');
+    investorFd.append('propertyId', prop1Id);
+    const invRes = await srv.request('POST', '/api/forms/investor', { body: investorFd });
+    assert.equal(invRes.status, 201);
+    assert.equal(invRes.json.contact.category, 'Investor');
+
+    // 4. Duplicate contact detection & multi-opportunity linking
+    const dupCheck = await srv.request('POST', '/api/contacts', {
+      token,
+      body: { fullName: 'Duplicate Seller', email: 'JORDAN.SELLER@example.com', category: 'Seller' }
+    });
+    assert.equal(dupCheck.status, 409);
+    assert.equal(dupCheck.json.duplicates.length, 1);
+
+    const prop2Res = await srv.request('POST', '/api/properties', {
+      token,
+      body: { address: '910 Bayshore Blvd', city: 'Tampa', state: 'FL', zip: '33606' }
+    });
+    assert.equal(prop2Res.status, 201);
+    const prop2Id = prop2Res.json.property.id;
+
+    const linkSecondOpp = await srv.request('POST', `/api/properties/${prop2Id}/contacts`, {
+      token,
+      body: { contactId: invRes.json.contact.id, relationshipRole: 'Investor' }
+    });
+    assert.equal(linkSecondOpp.status, 201);
+
+    const invDetail = (await srv.request('GET', `/api/contacts/${invRes.json.contact.id}`, { token })).json;
+    assert.equal(invDetail.opportunities.length, 2, 'Investor contact linked to 2 opportunities');
+
+    // 5. Historical change tracking on contact & property edits
+    await srv.request('PATCH', `/api/contacts/${sellerContactId}`, {
+      token,
+      body: { notes: 'Confirmed short-sale hardship package requested', assignedToId: tcUser.id }
+    });
+    await srv.request('PATCH', `/api/properties/${prop1Id}`, {
+      token,
+      body: { expectedClosingDate: '2026-12-30', estimatedValue: 372000 }
+    });
+
+    const updatedProp = (await srv.request('GET', `/api/properties/${prop1Id}`, { token })).json;
+    assert.equal(updatedProp.property.expected_closing_date, '2026-12-30');
+    assert.ok(updatedProp.auditLogs.some((l) => l.field_name === 'expected_closing_date' && l.new_value === '2026-12-30'));
+    assert.ok(updatedProp.auditLogs.some((l) => l.field_name === 'estimated_value' && l.old_value === '360000' && l.new_value === '372000'));
+
+    // 6. Document versioning & contact document upload
+    const cDocFd = new FormData();
+    cDocFd.append('title', 'Hardship Affidavit');
+    cDocFd.append('category', 'Authorization & Hardship');
+    cDocFd.append('status', 'Draft');
+    cDocFd.append('file', new Blob(['Draft v1'], { type: 'text/plain' }), 'hardship-v1.txt');
+    const cDocRes = await srv.request('POST', `/api/contacts/${sellerContactId}/documents`, { token, body: cDocFd });
+    assert.equal(cDocRes.status, 201);
+    const docV1Id = cDocRes.json.document.id;
+
+    const v2Fd = new FormData();
+    v2Fd.append('status', 'Approved');
+    v2Fd.append('notes', 'Signed wet-ink copy uploaded');
+    v2Fd.append('file', new Blob(['Final Approved v2'], { type: 'text/plain' }), 'hardship-v2.txt');
+    const v2Res = await srv.request('POST', `/api/documents/${docV1Id}/versions`, { token, body: v2Fd });
+    assert.equal(v2Res.status, 201);
+    assert.equal(v2Res.json.document.version_number, 2);
+    assert.equal(v2Res.json.document.status, 'Approved');
+
+    const versionsRes = await srv.request('GET', `/api/documents/${v2Res.json.document.id}/versions`, { token });
+    assert.equal(versionsRes.status, 200);
+    assert.equal(versionsRes.json.versions.length, 2);
+    assert.equal(versionsRes.json.versions[0].is_latest, 1);
+    assert.equal(versionsRes.json.versions[1].is_latest, 0);
+
+    // 7. E-Signature workflow: prepare, view, validate consent/email, sign, generate PDF & auto-attach
+    const sigFd = new FormData();
+    sigFd.append('agreementType', 'Seller Authorization Agreement');
+    sigFd.append('title', 'Seller Third-Party Authorization');
+    sigFd.append('signerName', 'Jordan Seller');
+    sigFd.append('signerEmail', 'jordan.seller@example.com');
+    sigFd.append('contactId', sellerContactId);
+    sigFd.append('propertyId', prop1Id);
+    sigFd.append('agreementBody', 'Homeowner authorizes ProAction Properties to negotiate short sale with lender.');
+    const createSig = await srv.request('POST', '/api/signatures', { token, body: sigFd });
+    assert.equal(createSig.status, 201);
+    const sigToken = createSig.json.signatureRequest.signing_token;
+    const sigId = createSig.json.signatureRequest.id;
+
+    const viewSig = await srv.request('GET', `/api/sign/${sigToken}`);
+    assert.equal(viewSig.status, 200);
+    assert.equal(viewSig.json.status, 'viewed');
+
+    // Valid 1x1 PNG signature sample (>100 bytes padded PNG via clean valid 8x8 white PNG data URL)
+    const samplePngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAALElEQVR42mP8z8BQz0BAwMDAwMDIQCRgJEYR0QpwApgRTAqmCV0B0QpQ3gQA8wYICd2x5fUAAAAASUVORK5CYII=';
+
+    // Missing email match must be rejected
+    const badEmailSign = await srv.request('POST', `/api/sign/${sigToken}`, {
+      body: { signerName: 'Jordan Seller', signerEmail: 'wrong@example.com', consentAccepted: true, signatureDataUrl: samplePngDataUrl }
+    });
+    assert.equal(badEmailSign.status, 400);
+
+    const completeSign = await srv.request('POST', `/api/sign/${sigToken}`, {
+      body: { signerName: 'Jordan Seller', signerEmail: 'jordan.seller@example.com', consentAccepted: true, signatureDataUrl: samplePngDataUrl }
+    });
+    assert.equal(completeSign.status, 200);
+    assert.equal(completeSign.json.status, 'signed');
+    assert.ok(completeSign.json.signedDocumentId);
+    assert.ok(completeSign.json.signedSha256);
+
+    // Download generated signed PDF and verify %PDF- header
+    const pdfDl = await srv.request('GET', `/api/sign/${sigToken}/signed-pdf`);
+    assert.equal(pdfDl.status, 200);
+    assert.equal(pdfDl.buffer.subarray(0, 4).toString('utf8'), '%PDF');
+
+    // Audit trail must include created, viewed, signed events & signed document auto-attached to property
+    const sigAudit = (await srv.request('GET', `/api/signatures/${sigId}`, { token })).json;
+    assert.deepEqual(sigAudit.auditLogs.map((a) => a.event_type), ['created', 'viewed', 'signed']);
+
+    const propAfterSign = (await srv.request('GET', `/api/properties/${prop1Id}`, { token })).json;
+    assert.ok(propAfterSign.documents.some((d) => d.id === completeSign.json.signedDocumentId && d.status === 'Signed'));
+
+    // 8. Notifications, Deadline Checks, Email Outbox & Admin DB Backup RBAC
+    const checklistItemId = propAfterSign.stages[0].items[0].id;
+    const assignItem = await srv.request('PATCH', `/api/properties/${prop1Id}/checklists/${checklistItemId}`, {
+      token,
+      body: { assignedToId: tcUser.id }
+    });
+    assert.equal(assignItem.status, 200);
+
+    const adminNotifs = (await srv.request('GET', '/api/notifications', { token })).json;
+    assert.ok(adminNotifs.notifications.some((n) => n.event_type === 'new_lead'));
+    assert.ok(adminNotifs.notifications.some((n) => n.event_type === 'form_submitted'));
+    assert.ok(adminNotifs.notifications.some((n) => n.event_type === 'document_signed'));
+
+    const tcNotifs = (await srv.request('GET', '/api/notifications', { token: tcToken })).json;
+    assert.ok(tcNotifs.notifications.some((n) => n.event_type === 'task_assigned'));
+
+    const outbox = (await srv.request('GET', '/api/emails/outbox', { token })).json;
+    assert.ok(outbox.emails.length >= 4, 'Automated emails logged for forms & signatures');
+
+    // Non-admin cannot download full DB backup
+    const nonAdminBackup = await srv.request('GET', '/api/admin/backup', { token: tcToken });
+    assert.equal(nonAdminBackup.status, 403);
+
+    const adminBackup = await srv.request('GET', '/api/admin/backup', { token });
+    assert.equal(adminBackup.status, 200);
+    assert.equal(adminBackup.buffer.subarray(0, 15).toString('utf8'), 'SQLite format 3');
+
+    // 9. Public pages & frontend module availability checks
+    for (const urlPath of ['/forms/new-lead.html', '/forms/buyer.html', '/forms/seller.html', '/forms/investor.html', '/sign.html', '/crmModulesUi.js']) {
+      const pageRes = await srv.request('GET', urlPath);
+      assert.equal(pageRes.status, 200, `${urlPath} should return 200 OK`);
+    }
   } finally {
     srv.close();
   }

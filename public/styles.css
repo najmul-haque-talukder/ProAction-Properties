@@ -654,14 +654,36 @@ h1, h2, h3, h4, .brand-name, .kpi-value, .stage-mini-count {
   margin-top: auto;
 }
 
-/* Kanban Board — Side-by-Side Compact Stage Columns */
+/* Pipeline Full-Viewport Layout with Bottom-Anchored Scrollbar */
+.view-content.pipeline-active {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 82px);
+  padding-bottom: 10px;
+  overflow: hidden;
+}
+
+.pipeline-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Kanban Board — Side-by-Side Compact Stage Columns, Bottom Scrollbar */
 .kanban-board {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
   gap: 14px;
+  flex: 1;
+  min-height: 0;
   overflow-x: auto;
-  padding-bottom: 14px;
+  overflow-y: auto;
+  padding-bottom: 10px;
   align-items: flex-start;
 }
 
@@ -670,12 +692,17 @@ h1, h2, h3, h4, .brand-name, .kpi-value, .stage-mini-count {
   width: 288px;
   min-width: 288px;
   max-width: 288px;
-  max-height: calc(100vh - 180px);
+  max-height: 100%;
   background: #edeaf8;
   border-radius: 14px;
   border: 1px solid #e1dcf3;
   display: flex;
   flex-direction: column;
+}
+
+.kanban-col.stage-highlight {
+  outline: 2px solid var(--primary);
+  box-shadow: 0 0 0 4px rgba(91, 61, 245, 0.16);
 }
 
 .kanban-col.drag-over {
@@ -684,7 +711,7 @@ h1, h2, h3, h4, .brand-name, .kpi-value, .stage-mini-count {
 }
 
 .kanban-col-header {
-  padding: 13px 15px;
+  padding: 13px 14px;
   border-bottom: 1px solid #e1dcf3;
   background: #f5f3fc;
   border-radius: 14px 14px 0 0;
@@ -699,11 +726,61 @@ h1, h2, h3, h4, .brand-name, .kpi-value, .stage-mini-count {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 13px;
   min-height: 34px;
+}
+
+.stage-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.stage-mini-edit-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 11.5px;
+}
+
+.stage-mini-edit-btn:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.kanban-add-stage-card {
+  flex: 0 0 240px;
+  width: 240px;
+  min-height: 112px;
+  border: 2px dashed #cfc7f2;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  transition: all 0.15s;
+}
+
+.kanban-add-stage-card:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
 }
 
 .kanban-col-desc {

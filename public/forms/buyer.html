@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buyer Information Form — ProAction Properties</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/regular/rounded.css" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/solid/rounded.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="public-intake-body">
+  <div class="intake-shell">
+    <div class="intake-header">
+      <div class="brand" style="border-bottom:none;padding:0;margin:0;">
+        <div class="brand-mark"><i class="fi fi-sr-home"></i></div>
+        <div>
+          <div class="brand-name" style="color:var(--text);">ProAction Properties</div>
+          <div class="brand-sub" style="color:var(--text-muted);">Buyer Profile &amp; Acquisition Criteria</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="/forms/new-lead.html" class="btn btn-secondary btn-sm">New Lead Form</a>
+        <a href="/forms/seller.html" class="btn btn-secondary btn-sm">Seller Form</a>
+        <a href="/forms/investor.html" class="btn btn-secondary btn-sm">Investor Form</a>
+        <a href="/" class="btn btn-secondary btn-sm"><i class="fi fi-rr-user"></i> Team CRM</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-title-icon"><i class="fi fi-sr-key"></i></div>
+          <div>
+            <h1 class="card-title" style="font-size:18px;">Buyer Information Form</h1>
+            <div style="font-size:12.5px;color:var(--text-muted);">Share your home buying preferences, financing details, and proof of funds so we can match you to active opportunities.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="formError" class="hidden" style="background:var(--danger-soft);border:1px solid #f5b7b1;color:var(--danger);padding:12px 14px;border-radius:10px;margin-bottom:14px;font-size:13px;"></div>
+        <div id="formSuccess" class="hidden" style="background:var(--success-soft);border:1px solid #bbead0;color:var(--success);padding:16px;border-radius:12px;margin-bottom:14px;">
+          <div style="font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;">
+            <i class="fi fi-sr-check-circle"></i> Buyer Profile Submitted!
+          </div>
+          <p id="formSuccessMeta" style="margin:6px 0 0;font-size:13px;"></p>
+        </div>
+
+        <form id="buyerInfoForm" class="form-grid">
+          <input type="hidden" name="propertyId" />
+          <div class="form-group"><label>Buyer Full Name *</label><input name="fullName" class="input" placeholder="e.g. Morgan Ellis" required /></div>
+          <div class="form-group"><label>Co-Buyer Name (Optional)</label><input name="coBuyerName" class="input" placeholder="Spouse / Partner" /></div>
+          <div class="form-group"><label>Email Address</label><input name="email" type="email" class="input" placeholder="buyer@example.com" /></div>
+          <div class="form-group"><label>Phone Number</label><input name="phone" class="input" placeholder="(555) 391-4400" /></div>
+          <div class="form-group full"><label>Current Mailing Address</label><input name="mailingAddress" class="input" placeholder="Street, City, State, ZIP" /></div>
+
+          <div class="form-group"><label>Minimum Budget ($)</label><input name="minBudget" type="number" min="0" class="input" placeholder="200000" /></div>
+          <div class="form-group"><label>Maximum Budget ($) *</label><input name="maxBudget" type="number" min="0" class="input" placeholder="450000" required /></div>
+          <div class="form-group"><label>Target Cities / Neighborhoods *</label><input name="targetAreas" class="input" placeholder="e.g. Tampa, St. Petersburg, Clearwater" required /></div>
+          <div class="form-group">
+            <label>Purchase Timeline *</label>
+            <select name="timeline" class="select" required>
+              <option value="Immediate (0-30 days)">Immediate (0–30 days)</option>
+              <option value="1-3 Months">1–3 Months</option>
+              <option value="3-6 Months">3–6 Months</option>
+              <option value="Flexible / Exploring">Flexible / Exploring</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Target Move-In / Closing Date</label><input name="expectedClosingDate" type="date" class="input" /></div>
+          <div class="form-group"><label>Specific Property Address (if inquiring about one)</label><input name="propertyAddress" class="input" placeholder="Optional property address" /></div>
+
+          <div class="form-group full">
+            <label>Property Types Interested In *</label>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;padding:6px 0;">
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="checkbox" name="propertyTypes" value="Single Family" checked /> Single Family</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="checkbox" name="propertyTypes" value="Townhouse / Condo" /> Townhouse / Condo</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="checkbox" name="propertyTypes" value="Multi-Family" /> Multi-Family</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="checkbox" name="propertyTypes" value="Short-Sale Home" /> Short-Sale Home</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="checkbox" name="propertyTypes" value="Fixer-Upper" /> Fixer-Upper</label>
+            </div>
+          </div>
+
+          <div class="form-group full">
+            <label>Financing Method *</label>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;padding:6px 0;">
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="financingType" value="Cash" checked /> Cash Purchase</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="financingType" value="Conventional" /> Conventional Loan</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="financingType" value="FHA/VA" /> FHA / VA Loan</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="financingType" value="Hard Money" /> Hard Money / Private Lender</label>
+            </div>
+          </div>
+
+          <div class="form-group" data-show-when="financingType=Conventional|FHA/VA|Hard Money">
+            <label>Lender / Mortgage Company Name *</label>
+            <input name="preApprovalLender" class="input" placeholder="e.g. Chase, Rocket Mortgage" data-req-when-visible="1" />
+          </div>
+          <div class="form-group" data-show-when="financingType=Conventional|FHA/VA|Hard Money">
+            <label>Pre-Approval Expiration Date</label>
+            <input name="preApprovalExpiry" type="date" class="input" />
+          </div>
+
+          <div class="form-group"><label>Working with a Buyer's Agent?</label>
+            <select name="hasAgent" class="select">
+              <option value="No">No — Working Directly with ProAction</option>
+              <option value="Yes">Yes</option>
+            </select>
+          </div>
+          <div class="form-group" data-show-when="hasAgent=Yes"><label>Agent Name &amp; Brokerage</label><input name="buyerAgentDetails" class="input" placeholder="Agent name / brokerage" /></div>
+
+          <div class="form-group full">
+            <label>Must-Haves &amp; Additional Notes</label>
+            <textarea name="notes" class="textarea" placeholder="Minimum bedrooms, bathrooms, HOA preference, contingency notes..."></textarea>
+          </div>
+
+          <div class="form-group full">
+            <label>Upload Pre-Approval Letter / Proof of Funds (PDF or Image)</label>
+            <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" class="input" />
+          </div>
+
+          <div class="form-group full">
+            <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">
+              <i class="fi fi-rr-check"></i> Submit Buyer Information
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <script src="/forms/form-helper.js"></script>
+  <script>window.ProActionPublicForms.bindPublicForm('buyerInfoForm', 'buyer');</script>
+</body>
+</html>

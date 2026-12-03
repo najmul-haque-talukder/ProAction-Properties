@@ -196,9 +196,36 @@ const ACCESS_LEVELS = [
   { id: 'admin_only', label: 'Admin Only (Restricted)' }
 ];
 
+const CONTACT_CATEGORIES = [
+  'Buyer',
+  'Seller',
+  'Investor',
+  'General Lead'
+];
+
+const DOCUMENT_STATUSES = [
+  'Draft',
+  'Pending Review',
+  'Approved',
+  'Signed',
+  'Archived'
+];
+
+const AGREEMENT_TYPES = [
+  'Buyer Representation Agreement',
+  'Seller Authorization Agreement',
+  'Property Listing Agreement',
+  'Investment Agreement',
+  'Purchase and Sale Agreement',
+  'Property Disclosure Documents'
+];
+
 module.exports = {
   PIPELINE_STAGES,
   TEAM_ROLES,
   DOCUMENT_CATEGORIES,
-  ACCESS_LEVELS
+  ACCESS_LEVELS,
+  CONTACT_CATEGORIES,
+  DOCUMENT_STATUSES,
+  AGREEMENT_TYPES
 };

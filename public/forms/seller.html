@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Seller Information Form — ProAction Properties</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/regular/rounded.css" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/solid/rounded.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="public-intake-body">
+  <div class="intake-shell">
+    <div class="intake-header">
+      <div class="brand" style="border-bottom:none;padding:0;margin:0;">
+        <div class="brand-mark"><i class="fi fi-sr-home"></i></div>
+        <div>
+          <div class="brand-name" style="color:var(--text);">ProAction Properties</div>
+          <div class="brand-sub" style="color:var(--text-muted);">Seller Property &amp; Short-Sale Intake</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="/forms/new-lead.html" class="btn btn-secondary btn-sm">New Lead Form</a>
+        <a href="/forms/buyer.html" class="btn btn-secondary btn-sm">Buyer Form</a>
+        <a href="/forms/investor.html" class="btn btn-secondary btn-sm">Investor Form</a>
+        <a href="/" class="btn btn-secondary btn-sm"><i class="fi fi-rr-user"></i> Team CRM</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-title-icon"><i class="fi fi-sr-building"></i></div>
+          <div>
+            <h1 class="card-title" style="font-size:18px;">Seller Information Form</h1>
+            <div style="font-size:12.5px;color:var(--text-muted);">Confidential homeowner intake for short-sale mitigation, direct sale, or foreclosure assistance.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="formError" class="hidden" style="background:var(--danger-soft);border:1px solid #f5b7b1;color:var(--danger);padding:12px 14px;border-radius:10px;margin-bottom:14px;font-size:13px;"></div>
+        <div id="formSuccess" class="hidden" style="background:var(--success-soft);border:1px solid #bbead0;color:var(--success);padding:16px;border-radius:12px;margin-bottom:14px;">
+          <div style="font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;">
+            <i class="fi fi-sr-check-circle"></i> Seller Information Saved!
+          </div>
+          <p id="formSuccessMeta" style="margin:6px 0 0;font-size:13px;"></p>
+        </div>
+
+        <form id="sellerInfoForm" class="form-grid">
+          <input type="hidden" name="propertyId" />
+          <div class="form-group"><label>Homeowner / Seller Full Name *</label><input name="fullName" class="input" placeholder="e.g. Elena Vasquez" required /></div>
+          <div class="form-group"><label>Co-Owner Name (if applicable)</label><input name="coOwnerName" class="input" placeholder="Co-borrower / Spouse" /></div>
+          <div class="form-group"><label>Phone Number</label><input name="phone" class="input" placeholder="(555) 890-1200" /></div>
+          <div class="form-group"><label>Email Address</label><input name="email" type="email" class="input" placeholder="homeowner@example.com" /></div>
+          <div class="form-group full"><label>Mailing Address (if different from property)</label><input name="mailingAddress" class="input" placeholder="Street, City, State, ZIP" /></div>
+
+          <div class="form-group full"><label>Subject Property Street Address *</label><input name="address" class="input" placeholder="e.g. 924 Pinecrest Blvd" required /></div>
+          <div class="form-group"><label>City *</label><input name="city" class="input" placeholder="Orlando" required /></div>
+          <div class="form-group">
+            <label>State / ZIP *</label>
+            <div style="display:flex;gap:8px;">
+              <input name="state" class="input" placeholder="FL" style="width:90px;" required />
+              <input name="zip" class="input" placeholder="32801" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Property Type *</label>
+            <select name="propertyType" class="select" required>
+              <option value="Single Family">Single Family Residence</option>
+              <option value="Townhouse / Condo">Townhouse / Condo</option>
+              <option value="Multi-Family">Multi-Family (2–4+ Units)</option>
+              <option value="Vacant Land">Vacant Land</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Occupancy Status *</label>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;padding:6px 0;">
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="radio" name="occupancy" value="Owner-Occupied" checked /> Owner-Occupied</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="radio" name="occupancy" value="Tenant-Occupied" /> Tenant</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="radio" name="occupancy" value="Vacant" /> Vacant</label>
+            </div>
+          </div>
+
+          <div class="form-group"><label>Estimated Market Value ($)</label><input name="estimatedValue" type="number" min="0" class="input" placeholder="340000" /></div>
+          <div class="form-group"><label>Estimated Repairs Needed ($)</label><input name="estimatedRepairs" type="number" min="0" class="input" placeholder="25000" /></div>
+          <div class="form-group"><label>Total Mortgage / Payoff Balance ($)</label><input name="mortgageBalance" type="number" min="0" class="input" placeholder="385000" /></div>
+          <div class="form-group"><label>Lender / Mortgage Servicer</label><input name="lenderName" class="input" placeholder="e.g. Chase, Shellpoint" /></div>
+          <div class="form-group"><label>Loan Number (Optional)</label><input name="loanNumber" class="input" placeholder="Last 4 digits or full" /></div>
+          <div class="form-group"><label>Desired Closing Date</label><input name="expectedClosingDate" type="date" class="input" /></div>
+
+          <div class="form-group">
+            <label>Loan Payment Status</label>
+            <select name="paymentStatus" class="select">
+              <option value="Current">Current on Payments</option>
+              <option value="1-2 Months Behind">1–2 Months Behind</option>
+              <option value="3+ Months Behind / Default">3+ Months Behind / Notice of Default</option>
+              <option value="Free and Clear">Paid Off / No Mortgage</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Foreclosure Sale Scheduled?</label>
+            <div style="display:flex;gap:14px;padding:8px 0;">
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="foreclosureScheduled" value="No" checked /> No</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="foreclosureScheduled" value="Yes" /> Yes</label>
+            </div>
+          </div>
+
+          <div class="form-group" data-show-when="foreclosureScheduled=Yes">
+            <label>Scheduled Auction / Foreclosure Date *</label>
+            <input name="foreclosureDate" type="date" class="input" data-req-when-visible="1" />
+          </div>
+          <div class="form-group" data-show-when="foreclosureScheduled=Yes">
+            <label>Foreclosure Law Firm / Trustee Case #</label>
+            <input name="foreclosureCaseNumber" class="input" placeholder="Firm name / Case #" />
+          </div>
+
+          <div class="form-group full">
+            <label>Reason(s) for Selling / Hardship Circumstances</label>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;padding:6px 0;">
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="hardshipReasons" value="Behind on Mortgage" /> Behind on Mortgage</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="hardshipReasons" value="Foreclosure Notice" /> Foreclosure Notice</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="hardshipReasons" value="Income Reduction / Job Loss" /> Income Reduction</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="hardshipReasons" value="Probate / Inherited" /> Probate / Inherited</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="hardshipReasons" value="Major Repairs" /> Major Repairs Needed</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="hardshipReasons" value="Relocation" /> Relocation</label>
+            </div>
+          </div>
+
+          <div class="form-group full">
+            <label>Property Condition &amp; Hardship Summary</label>
+            <textarea name="hardshipReason" class="textarea" placeholder="Describe roof/HVAC/plumbing age, liens or HOA dues, and goals..."></textarea>
+          </div>
+
+          <div class="form-group full">
+            <label>Upload Statements, Notices, or Photos (Optional)</label>
+            <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" class="input" />
+          </div>
+
+          <div class="form-group full">
+            <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">
+              <i class="fi fi-rr-check"></i> Submit Seller Information
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <script src="/forms/form-helper.js"></script>
+  <script>window.ProActionPublicForms.bindPublicForm('sellerInfoForm', 'seller');</script>
+</body>
+</html>

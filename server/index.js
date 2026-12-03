@@ -9,7 +9,9 @@ const {
   hashPassword,
   verifyPassword
 } = require('./db');
-const { DOCUMENT_CATEGORIES, ACCESS_LEVELS, TEAM_ROLES } = require('./seedData');
+const { DOCUMENT_CATEGORIES, ACCESS_LEVELS, TEAM_ROLES, CONTACT_CATEGORIES, DOCUMENT_STATUSES, AGREEMENT_TYPES } = require('./seedData');
+const { createNotification, checkDeadlinesAndGenerateNotifications } = require('./notify');
+const { registerCrmModules, resolveDocDiskPath } = require('./crmModules');
 const {
   logGhlSync,
   syncPropertyStageToGhl,
@@ -19,6 +21,14 @@ const {
 
 function uid(prefix) {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+function slugify(text) {
+  const base = String(text || 'stage')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return base || 'stage';
 }
 
 function sanitizeUser(user) {
@@ -198,6 +208,8 @@ function createApp(options = {}) {
   });
   const upload = multer({ storage, limits: { fileSize: 25 * 1024 * 1024 } });
 
+  let crmHelpers = null;
+
   function logActivity(propertyId, { activityType, title, body = '', stageId = null, metadata = {}, author = null }) {
     const actor = author || { id: null, name: 'System' };
     db.prepare(`
@@ -221,7 +233,20 @@ function createApp(options = {}) {
   function createPropertyRecord(payload, origin = 'manual', actor = null) {
     const now = new Date().toISOString();
     const propId = uid('prop');
-    const stageId = Number(payload.currentStageId || 1);
+    const requestedPipelineId = payload.pipelineId || 'pip-short-sale';
+    const pipeline = db.prepare('SELECT * FROM pipelines WHERE id = ?').get(requestedPipelineId)
+      || db.prepare('SELECT * FROM pipelines ORDER BY is_default DESC, sort_order ASC LIMIT 1').get();
+    const pipelineId = pipeline ? pipeline.id : 'pip-short-sale';
+
+    let stageId = payload.currentStageId ? Number(payload.currentStageId) : null;
+    if (stageId) {
+      const stageCheck = db.prepare('SELECT id, pipeline_id FROM pipeline_stages WHERE id = ?').get(stageId);
+      if (!stageCheck) stageId = null;
+    }
+    if (!stageId) {
+      const firstStage = db.prepare('SELECT id FROM pipeline_stages WHERE pipeline_id = ? ORDER BY sort_order ASC, id ASC LIMIT 1').get(pipelineId);
+      stageId = firstStage ? firstStage.id : 1;
+    }
 
     db.prepare(`
       INSERT INTO properties (
@@ -229,10 +254,11 @@ function createApp(options = {}) {
         estimated_value, estimated_repairs, mortgage_balance,
         lender_name, lender_rep_name, lender_rep_contact, loan_number,
         seller_name, seller_phone, seller_email, referral_source, lead_origin,
-        assigned_member_id, current_stage_id, foreclosure_date, foreclosure_notes,
+        assigned_member_id, pipeline_id, current_stage_id, foreclosure_date, foreclosure_notes,
+        expected_closing_date, primary_contact_id,
         mls_number, title_company, status, ghl_opportunity_id, ghl_contact_id, ghl_location_id,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
     `).run(
       propId,
       String(payload.address || 'Untitled Property').trim(),
@@ -253,9 +279,12 @@ function createApp(options = {}) {
       payload.referralSource || (origin === 'website' ? 'Website Submission' : 'Manual Entry'),
       origin,
       payload.assignedMemberId || null,
+      pipelineId,
       stageId,
       payload.foreclosureDate || null,
       payload.foreclosureNotes || '',
+      payload.expectedClosingDate || null,
+      payload.primaryContactId || null,
       payload.mlsNumber || '',
       payload.titleCompany || '',
       payload.ghlOpportunityId || null,
@@ -265,14 +294,41 @@ function createApp(options = {}) {
       now
     );
 
-    createChecklistFromTemplatesForProperty(db, propId);
+    createChecklistFromTemplatesForProperty(db, propId, pipelineId);
+
+    // Auto-associate or upsert primary contact when creating a property record
+    let resolvedContactId = payload.primaryContactId || null;
+    if (!resolvedContactId && crmHelpers && (payload.sellerName || payload.sellerEmail || payload.sellerPhone)) {
+      const { contact } = crmHelpers.upsertContactFromSubmission({
+        fullName: payload.sellerName || payload.address || 'Property Owner',
+        email: payload.sellerEmail || '',
+        phone: payload.sellerPhone || '',
+        category: payload.contactCategory || 'Seller',
+        leadSource: payload.referralSource || (origin === 'website' ? 'Website Submission' : 'Manual Entry')
+      });
+      resolvedContactId = contact.id;
+      db.prepare('UPDATE properties SET primary_contact_id = ? WHERE id = ?').run(resolvedContactId, propId);
+    }
+    if (resolvedContactId && crmHelpers) {
+      crmHelpers.linkContactToProperty(propId, resolvedContactId, payload.contactRole || 'Seller', true);
+    }
 
     logActivity(propId, {
       activityType: origin === 'website' ? 'lead_intake' : 'property_created',
       title: origin === 'website' ? 'New lead submitted from website' : 'Property lead created manually',
-      body: `Referral source: ${payload.referralSource || origin}. Initial stage: Stage ${stageId}.`,
+      body: `Referral source: ${payload.referralSource || origin}. Pipeline: ${pipeline?.name || pipelineId}.`,
       stageId,
       author: actor
+    });
+
+    const isWebLead = origin === 'website' || String(origin).startsWith('form_');
+    createNotification(db, {
+      recipientUserId: payload.assignedMemberId || null,
+      eventType: isWebLead ? 'new_lead' : 'opportunity_created',
+      title: isWebLead ? `New Website Lead: ${payload.address || 'New Property'}` : `New Opportunity: ${payload.address || 'New Property'}`,
+      message: `${payload.sellerName || 'Lead'} • Stage ${stageId} (${pipeline?.name || pipelineId})`,
+      entityType: 'property',
+      entityId: propId
     });
 
     return propId;
@@ -646,22 +702,236 @@ function createApp(options = {}) {
       WHERE is_active = 1
       ORDER BY name ASC
     `).all();
-    const stages = db.prepare('SELECT * FROM pipeline_stages ORDER BY sort_order ASC').all();
+    const pipelines = db.prepare('SELECT * FROM pipelines ORDER BY sort_order ASC, created_at ASC').all();
+    const stages = db.prepare('SELECT * FROM pipeline_stages ORDER BY pipeline_id ASC, sort_order ASC, id ASC').all();
+    const pipelinesWithStages = pipelines.map((pip) => ({
+      ...pip,
+      stages: stages.filter((s) => s.pipeline_id === pip.id)
+    }));
     const ghlCfg = db.prepare('SELECT id, enabled, location_id, pipeline_id, api_base_url, webhook_secret, auto_sync_stages, auto_sync_notes, updated_at, CASE WHEN length(api_token) > 0 THEN 1 ELSE 0 END AS has_api_token FROM ghl_config WHERE id = 1').get();
     res.json({
       currentUser: req.currentUser,
       teamMembers,
       teamRoles: TEAM_ROLES,
+      pipelines: pipelinesWithStages,
       stages,
       documentCategories: DOCUMENT_CATEGORIES,
+      documentStatuses: DOCUMENT_STATUSES,
       accessLevels: ACCESS_LEVELS,
+      contactCategories: CONTACT_CATEGORIES,
+      agreementTypes: AGREEMENT_TYPES,
       ghlConfig: ghlCfg
     });
   });
 
+  // Pipelines & Custom Stages CRUD
+  app.get('/api/pipelines', requireAuth, (req, res) => {
+    const pipelines = db.prepare('SELECT * FROM pipelines ORDER BY sort_order ASC, created_at ASC').all();
+    const stages = db.prepare('SELECT * FROM pipeline_stages ORDER BY sort_order ASC, id ASC').all();
+    const props = db.prepare('SELECT id, pipeline_id, current_stage_id, status FROM properties').all();
+
+    const enriched = pipelines.map((pip) => {
+      const pipStages = stages.filter((s) => s.pipeline_id === pip.id);
+      const pipProps = props.filter((p) => p.pipeline_id === pip.id);
+      return {
+        ...pip,
+        propertyCount: pipProps.length,
+        activePropertyCount: pipProps.filter((p) => p.status === 'active').length,
+        stages: pipStages
+      };
+    });
+    res.json({ pipelines: enriched });
+  });
+
+  app.post('/api/pipelines', requireAuth, (req, res) => {
+    const { name, description = '', ghlPipelineId = null, stages = [] } = req.body || {};
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ error: 'Pipeline name is required.' });
+    }
+
+    const now = new Date().toISOString();
+    const pipId = uid('pip');
+    const maxSort = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM pipelines').get().m;
+
+    const initialStages = Array.isArray(stages) && stages.length > 0
+      ? stages.filter((s) => s && String(s.name || '').trim())
+      : [{ name: 'New Lead', description: 'Initial incoming lead stage.', checklist: ['Enter property information', 'Assign to team member'] }];
+
+    const insertStage = db.prepare(`
+      INSERT INTO pipeline_stages (pipeline_id, slug, name, description, sort_order)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    const insertTpl = db.prepare(`
+      INSERT INTO stage_template_items (id, stage_id, title, sort_order, is_active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 1, ?, ?)
+    `);
+
+    db.exec('BEGIN');
+    try {
+      db.prepare(`
+        INSERT INTO pipelines (id, name, description, is_default, sort_order, ghl_pipeline_id, created_at)
+        VALUES (?, ?, ?, 0, ?, ?, ?)
+      `).run(pipId, String(name).trim(), String(description).trim(), maxSort + 1, ghlPipelineId || null, now);
+
+      initialStages.forEach((st, idx) => {
+        const cleanStageName = String(st.name).trim();
+        const stageSlug = `${pipId}-${slugify(cleanStageName)}-${idx + 1}-${crypto.randomUUID().slice(0, 4)}`;
+        const info = insertStage.run(pipId, stageSlug, cleanStageName, String(st.description || '').trim(), idx + 1);
+        const newStageId = Number(info.lastInsertRowid);
+        const items = Array.isArray(st.checklist) ? st.checklist : [];
+        items.forEach((itemTitle, itemIdx) => {
+          if (String(itemTitle || '').trim()) {
+            insertTpl.run(uid(`tpl-s${newStageId}`), newStageId, String(itemTitle).trim(), itemIdx + 1, now, now);
+          }
+        });
+      });
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      return res.status(500).json({ error: `Failed to create pipeline: ${err.message}` });
+    }
+
+    const created = db.prepare('SELECT * FROM pipelines WHERE id = ?').get(pipId);
+    const createdStages = db.prepare('SELECT * FROM pipeline_stages WHERE pipeline_id = ? ORDER BY sort_order ASC').all(pipId);
+    res.status(201).json({ pipeline: { ...created, stages: createdStages } });
+  });
+
+  app.patch('/api/pipelines/:id', requireAuth, (req, res) => {
+    const existing = db.prepare('SELECT * FROM pipelines WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Pipeline not found' });
+
+    const nextName = req.body.name !== undefined ? String(req.body.name).trim() : existing.name;
+    if (!nextName) return res.status(400).json({ error: 'Pipeline name cannot be empty' });
+
+    db.prepare(`
+      UPDATE pipelines SET name = ?, description = ?, ghl_pipeline_id = ? WHERE id = ?
+    `).run(
+      nextName,
+      req.body.description !== undefined ? String(req.body.description).trim() : existing.description,
+      req.body.ghlPipelineId !== undefined ? (req.body.ghlPipelineId || null) : existing.ghl_pipeline_id,
+      existing.id
+    );
+
+    const updated = db.prepare('SELECT * FROM pipelines WHERE id = ?').get(existing.id);
+    res.json({ pipeline: updated });
+  });
+
+  app.delete('/api/pipelines/:id', requireAuth, (req, res) => {
+    const existing = db.prepare('SELECT * FROM pipelines WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Pipeline not found' });
+    if (existing.is_default) {
+      return res.status(400).json({ error: 'Cannot delete the default Short-Sale Pipeline.' });
+    }
+    const propCount = db.prepare('SELECT COUNT(*) AS cnt FROM properties WHERE pipeline_id = ?').get(existing.id).cnt;
+    if (propCount > 0) {
+      return res.status(400).json({ error: `Cannot delete pipeline with ${propCount} existing property deal(s). Move or remove those properties first.` });
+    }
+    db.prepare('DELETE FROM pipelines WHERE id = ?').run(existing.id);
+    res.json({ deleted: true });
+  });
+
+  app.post('/api/pipelines/:id/stages', requireAuth, (req, res) => {
+    const pipeline = db.prepare('SELECT * FROM pipelines WHERE id = ?').get(req.params.id);
+    if (!pipeline) return res.status(404).json({ error: 'Pipeline not found' });
+
+    const { name, description = '', checklistItems = [], applyToExistingDeals = false } = req.body || {};
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ error: 'Stage name is required.' });
+    }
+
+    const cleanName = String(name).trim();
+    const maxSort = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM pipeline_stages WHERE pipeline_id = ?').get(pipeline.id).m;
+    const nextSort = maxSort + 1;
+    const stageSlug = `${pipeline.id}-${slugify(cleanName)}-${crypto.randomUUID().slice(0, 4)}`;
+
+    const info = db.prepare(`
+      INSERT INTO pipeline_stages (pipeline_id, slug, name, description, sort_order)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(pipeline.id, stageSlug, cleanName, String(description).trim(), nextSort);
+
+    const stageId = Number(info.lastInsertRowid);
+    const now = new Date().toISOString();
+    const createdItems = [];
+
+    if (Array.isArray(checklistItems)) {
+      const insertTpl = db.prepare(`
+        INSERT INTO stage_template_items (id, stage_id, title, sort_order, is_active, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 1, ?, ?)
+      `);
+      checklistItems.forEach((itemTitle, idx) => {
+        const cleanTitle = String(itemTitle || '').trim();
+        if (cleanTitle) {
+          const tplId = uid(`tpl-s${stageId}`);
+          insertTpl.run(tplId, stageId, cleanTitle, idx + 1, now, now);
+          createdItems.push({ id: tplId, title: cleanTitle, sort_order: idx + 1 });
+        }
+      });
+    }
+
+    if (applyToExistingDeals && createdItems.length > 0) {
+      const existingDeals = db.prepare('SELECT id FROM properties WHERE pipeline_id = ?').all(pipeline.id);
+      const insertChk = db.prepare(`
+        INSERT INTO property_checklist_items (
+          id, property_id, stage_id, template_item_id, title, is_custom,
+          is_completed, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
+      `);
+      for (const deal of existingDeals) {
+        for (const item of createdItems) {
+          insertChk.run(uid(`chk-${deal.id}`), deal.id, stageId, item.id, item.title, item.sort_order, now, now);
+        }
+      }
+    }
+
+    const stage = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(stageId);
+    res.status(201).json({ stage, templateItems: createdItems });
+  });
+
+  app.patch('/api/stages/:stageId', requireAuth, (req, res) => {
+    const stageId = Number(req.params.stageId);
+    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(stageId);
+    if (!existing) return res.status(404).json({ error: 'Stage not found' });
+
+    const nextName = req.body.name !== undefined ? String(req.body.name).trim() : existing.name;
+    if (!nextName) return res.status(400).json({ error: 'Stage name cannot be empty' });
+
+    db.prepare(`
+      UPDATE pipeline_stages SET name = ?, description = ?, sort_order = ?, ghl_stage_id = ? WHERE id = ?
+    `).run(
+      nextName,
+      req.body.description !== undefined ? String(req.body.description).trim() : existing.description,
+      req.body.sortOrder !== undefined ? Number(req.body.sortOrder) : existing.sort_order,
+      req.body.ghlStageId !== undefined ? (req.body.ghlStageId || null) : existing.ghl_stage_id,
+      stageId
+    );
+
+    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(stageId);
+    res.json({ stage: updated });
+  });
+
+  app.delete('/api/stages/:stageId', requireAuth, (req, res) => {
+    const stageId = Number(req.params.stageId);
+    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(stageId);
+    if (!existing) return res.status(404).json({ error: 'Stage not found' });
+
+    const stageCountInPipeline = db.prepare('SELECT COUNT(*) AS cnt FROM pipeline_stages WHERE pipeline_id = ?').get(existing.pipeline_id).cnt;
+    if (stageCountInPipeline <= 1) {
+      return res.status(400).json({ error: 'A pipeline must have at least one stage.' });
+    }
+
+    const propsInStage = db.prepare('SELECT COUNT(*) AS cnt FROM properties WHERE current_stage_id = ?').get(stageId).cnt;
+    if (propsInStage > 0) {
+      return res.status(400).json({ error: `Cannot delete stage while ${propsInStage} property deal(s) are currently in this stage.` });
+    }
+
+    db.prepare('DELETE FROM pipeline_stages WHERE id = ?').run(stageId);
+    res.json({ deleted: true });
+  });
+
   // Dashboard Summary
   app.get('/api/dashboard', requireAuth, (req, res) => {
-    const stages = db.prepare('SELECT * FROM pipeline_stages ORDER BY sort_order ASC').all();
+    const pipelineId = req.query.pipelineId || 'pip-short-sale';
+    const stages = db.prepare('SELECT * FROM pipeline_stages WHERE pipeline_id = ? ORDER BY sort_order ASC, id ASC').all(pipelineId);
     const properties = db.prepare(`
       SELECT p.*, tm.name AS assigned_member_name, tm.avatar_color AS assigned_member_color
       FROM properties p
@@ -782,6 +1052,11 @@ function createApp(options = {}) {
       })
       .filter((d) => d.reasons.length > 0);
 
+    const contactsCount = db.prepare('SELECT COUNT(*) AS cnt FROM contacts').get().cnt;
+    const formSubmissionsCount = db.prepare('SELECT COUNT(*) AS cnt FROM form_submissions').get().cnt;
+    const pendingSignaturesCount = db.prepare("SELECT COUNT(*) AS cnt FROM signature_requests WHERE status IN ('pending', 'sent', 'viewed')").get().cnt;
+    const unreadNotificationsCount = db.prepare('SELECT COUNT(*) AS cnt FROM notifications WHERE is_read = 0').get().cnt;
+
     res.json({
       summary: {
         activeProperties: properties.filter((p) => p.status === 'active' && p.current_stage_id < 12).length,
@@ -791,7 +1066,11 @@ function createApp(options = {}) {
         pendingRemindersCount: enrichedReminders.length,
         overdueRemindersCount: enrichedReminders.filter((r) => r.isOverdue).length,
         dueSoonRemindersCount: enrichedReminders.filter((r) => r.isDueSoon).length,
-        criticalForeclosuresCount: upcomingForeclosures.filter((f) => f.alertLevel === 'critical' || f.alertLevel === 'overdue').length
+        criticalForeclosuresCount: upcomingForeclosures.filter((f) => f.alertLevel === 'critical' || f.alertLevel === 'overdue').length,
+        contactsCount,
+        formSubmissionsCount,
+        pendingSignaturesCount,
+        unreadNotificationsCount
       },
       stageCounts,
       dealsNeedingAttention,
@@ -838,7 +1117,10 @@ function createApp(options = {}) {
 
   // Standard Stage Checklist Templates
   app.get('/api/templates', requireAuth, (req, res) => {
-    const stages = db.prepare('SELECT * FROM pipeline_stages ORDER BY sort_order ASC').all();
+    const { pipelineId } = req.query;
+    const stages = pipelineId
+      ? db.prepare('SELECT * FROM pipeline_stages WHERE pipeline_id = ? ORDER BY sort_order ASC, id ASC').all(pipelineId)
+      : db.prepare('SELECT * FROM pipeline_stages ORDER BY pipeline_id ASC, sort_order ASC, id ASC').all();
     const items = db.prepare(`
       SELECT t.*, tm.name AS default_assignee_name
       FROM stage_template_items t
@@ -878,7 +1160,7 @@ function createApp(options = {}) {
     if (applyToExistingDeals) {
       const targetDeals = Array.isArray(propertyIds) && propertyIds.length > 0
         ? db.prepare(`SELECT id FROM properties WHERE id IN (${propertyIds.map(() => '?').join(',')})`).all(...propertyIds)
-        : db.prepare("SELECT id FROM properties WHERE status = 'active'").all();
+        : db.prepare("SELECT id FROM properties WHERE status = 'active' AND pipeline_id = ?").all(stage.pipeline_id);
 
       const insertPropItem = db.prepare(`
         INSERT INTO property_checklist_items (
@@ -984,7 +1266,7 @@ function createApp(options = {}) {
 
     const targetDeals = Array.isArray(propertyIds) && propertyIds.length > 0
       ? db.prepare(`SELECT id FROM properties WHERE id IN (${propertyIds.map(() => '?').join(',')})`).all(...propertyIds)
-      : db.prepare("SELECT id FROM properties WHERE status = 'active'").all();
+      : db.prepare("SELECT id FROM properties WHERE status = 'active' AND pipeline_id = ?").all(stage.pipeline_id);
 
     const now = new Date().toISOString();
     let addedItems = 0;
@@ -1015,16 +1297,21 @@ function createApp(options = {}) {
 
   // Properties List & Manual Intake
   app.get('/api/properties', requireAuth, (req, res) => {
-    const { stageId, assignedMemberId, search, status } = req.query;
+    const { pipelineId, stageId, assignedMemberId, search, status } = req.query;
     let sql = `
       SELECT p.*, tm.name AS assigned_member_name, tm.avatar_color AS assigned_member_color,
-             ps.name AS stage_name
+             ps.name AS stage_name, pip.name AS pipeline_name
       FROM properties p
       LEFT JOIN team_members tm ON tm.id = p.assigned_member_id
       JOIN pipeline_stages ps ON ps.id = p.current_stage_id
+      LEFT JOIN pipelines pip ON pip.id = p.pipeline_id
       WHERE 1=1
     `;
     const params = [];
+    if (pipelineId) {
+      sql += ' AND p.pipeline_id = ?';
+      params.push(pipelineId);
+    }
     if (stageId) {
       sql += ' AND p.current_stage_id = ?';
       params.push(Number(stageId));
@@ -1092,16 +1379,17 @@ function createApp(options = {}) {
 
   app.get('/api/properties/:id', requireAuth, (req, res) => {
     const property = db.prepare(`
-      SELECT p.*, tm.name AS assigned_member_name, ps.name AS stage_name
+      SELECT p.*, tm.name AS assigned_member_name, ps.name AS stage_name, pip.name AS pipeline_name
       FROM properties p
       LEFT JOIN team_members tm ON tm.id = p.assigned_member_id
       JOIN pipeline_stages ps ON ps.id = p.current_stage_id
+      LEFT JOIN pipelines pip ON pip.id = p.pipeline_id
       WHERE p.id = ?
     `).get(req.params.id);
 
     if (!property) return res.status(404).json({ error: 'Property not found' });
 
-    const stages = db.prepare('SELECT * FROM pipeline_stages ORDER BY sort_order ASC').all();
+    const stages = db.prepare('SELECT * FROM pipeline_stages WHERE pipeline_id = ? ORDER BY sort_order ASC, id ASC').all(property.pipeline_id);
     const checklistRows = db.prepare(`
       SELECT c.*, tm.name AS assigned_to_name, tm.avatar_color AS assigned_to_color
       FROM property_checklist_items c
@@ -1175,6 +1463,47 @@ function createApp(options = {}) {
       ORDER BY created_at DESC
     `).all(property.id);
 
+    const contacts = db.prepare(`
+      SELECT c.*, oc.relationship_role, oc.relationship_role AS role_in_deal, oc.is_primary
+      FROM opportunity_contacts oc
+      JOIN contacts c ON c.id = oc.contact_id
+      WHERE oc.property_id = ?
+      ORDER BY oc.is_primary DESC, c.full_name ASC
+    `).all(property.id);
+
+    const formSubmissions = db.prepare(`
+      SELECT fs.*, c.full_name AS contact_name
+      FROM form_submissions fs
+      LEFT JOIN contacts c ON c.id = fs.contact_id
+      WHERE fs.property_id = ?
+      ORDER BY fs.created_at DESC
+    `).all(property.id).map((s) => {
+      const payload = JSON.parse(s.payload_json || '{}');
+      const attachments = JSON.parse(s.attachments_json || '[]');
+      return {
+        ...s,
+        payload,
+        attachments,
+        data: payload,
+        files: attachments
+      };
+    });
+
+    const signatureRequests = db.prepare(`
+      SELECT sr.*, c.full_name AS contact_name
+      FROM signature_requests sr
+      LEFT JOIN contacts c ON c.id = sr.contact_id
+      WHERE sr.property_id = ?
+      ORDER BY sr.created_at DESC
+    `).all(property.id);
+
+    const auditLogs = db.prepare(`
+      SELECT * FROM entity_audit_logs
+      WHERE entity_type = 'property' AND entity_id = ?
+      ORDER BY created_at DESC
+      LIMIT 100
+    `).all(property.id);
+
     res.json({
       property: {
         ...property,
@@ -1184,7 +1513,11 @@ function createApp(options = {}) {
       documents,
       activities,
       reminders,
-      postponements
+      postponements,
+      contacts,
+      formSubmissions,
+      signatureRequests,
+      auditLogs
     });
   });
 
@@ -1212,6 +1545,8 @@ function createApp(options = {}) {
       assigned_member_id: req.body.assignedMemberId !== undefined ? (req.body.assignedMemberId || null) : existing.assigned_member_id,
       foreclosure_date: req.body.foreclosureDate !== undefined ? (req.body.foreclosureDate || null) : existing.foreclosure_date,
       foreclosure_notes: req.body.foreclosureNotes ?? existing.foreclosure_notes,
+      expected_closing_date: req.body.expectedClosingDate !== undefined ? (req.body.expectedClosingDate || null) : existing.expected_closing_date,
+      primary_contact_id: req.body.primaryContactId !== undefined ? (req.body.primaryContactId || null) : existing.primary_contact_id,
       approval_expiration_date: req.body.approvalExpirationDate !== undefined ? (req.body.approvalExpirationDate || null) : existing.approval_expiration_date,
       mls_number: req.body.mlsNumber ?? existing.mls_number,
       title_company: req.body.titleCompany ?? existing.title_company,
@@ -1228,6 +1563,7 @@ function createApp(options = {}) {
         lender_name = ?, lender_rep_name = ?, lender_rep_contact = ?, loan_number = ?,
         seller_name = ?, seller_phone = ?, seller_email = ?, referral_source = ?,
         assigned_member_id = ?, foreclosure_date = ?, foreclosure_notes = ?,
+        expected_closing_date = ?, primary_contact_id = ?,
         approval_expiration_date = ?, mls_number = ?, title_company = ?, status = ?,
         ghl_opportunity_id = ?, ghl_contact_id = ?, updated_at = ?
       WHERE id = ?
@@ -1237,9 +1573,48 @@ function createApp(options = {}) {
       fields.lender_name, fields.lender_rep_name, fields.lender_rep_contact, fields.loan_number,
       fields.seller_name, fields.seller_phone, fields.seller_email, fields.referral_source,
       fields.assigned_member_id, fields.foreclosure_date, fields.foreclosure_notes,
+      fields.expected_closing_date, fields.primary_contact_id,
       fields.approval_expiration_date, fields.mls_number, fields.title_company, fields.status,
       fields.ghl_opportunity_id, fields.ghl_contact_id, now, existing.id
     );
+
+    if (fields.primary_contact_id && crmHelpers) {
+      crmHelpers.linkContactToProperty(existing.id, fields.primary_contact_id, 'Primary Contact', true);
+    }
+
+    if (crmHelpers) {
+      crmHelpers.recordEntityDiffs({
+        entityType: 'property',
+        entityId: existing.id,
+        oldObj: existing,
+        newObj: fields,
+        fieldMap: {
+          address: 'Street Address',
+          city: 'City',
+          state: 'State',
+          zip: 'ZIP Code',
+          parcel_id: 'Parcel ID',
+          estimated_value: 'Estimated Value',
+          estimated_repairs: 'Estimated Repairs',
+          mortgage_balance: 'Mortgage Balance',
+          lender_name: 'Lender Name',
+          lender_rep_name: 'Lender Rep',
+          loan_number: 'Loan Number',
+          seller_name: 'Seller Name',
+          seller_phone: 'Seller Phone',
+          seller_email: 'Seller Email',
+          assigned_member_id: 'Assigned Owner',
+          foreclosure_date: 'Foreclosure Date',
+          expected_closing_date: 'Expected Closing Date',
+          primary_contact_id: 'Primary Contact',
+          approval_expiration_date: 'Approval Expiration',
+          mls_number: 'MLS Number',
+          title_company: 'Title Company',
+          status: 'Status'
+        },
+        actor: req.currentUser
+      });
+    }
 
     if (fields.foreclosure_date !== existing.foreclosure_date) {
       logActivity(existing.id, {
@@ -1253,7 +1628,7 @@ function createApp(options = {}) {
       logActivity(existing.id, {
         activityType: 'property_updated',
         title: 'Property file details updated',
-        body: 'Updated property, seller, or lender metadata.',
+        body: 'Updated property, seller, closing, or lender metadata.',
         stageId: existing.current_stage_id,
         author: req.currentUser
       });
@@ -1286,8 +1661,8 @@ function createApp(options = {}) {
     const previousStage = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(property.current_stage_id);
     const now = new Date().toISOString();
 
-    db.prepare('UPDATE properties SET current_stage_id = ?, updated_at = ? WHERE id = ?')
-      .run(targetStageId, now, property.id);
+    db.prepare('UPDATE properties SET pipeline_id = ?, current_stage_id = ?, updated_at = ? WHERE id = ?')
+      .run(targetStage.pipeline_id, targetStageId, now, property.id);
 
     logActivity(property.id, {
       activityType: 'stage_moved',
@@ -1413,6 +1788,18 @@ function createApp(options = {}) {
 
     db.prepare('UPDATE properties SET updated_at = ? WHERE id = ?').run(now, req.params.id);
 
+    if (nextAssignee && nextAssignee !== item.assigned_to_id) {
+      const propRow = db.prepare('SELECT address FROM properties WHERE id = ?').get(req.params.id);
+      createNotification(db, {
+        recipientUserId: nextAssignee,
+        eventType: 'task_assigned',
+        title: `Task Assigned: ${nextTitle}`,
+        message: `${propRow ? propRow.address : 'Property'} — assigned by ${req.currentUser.name}${nextDueDate ? ` (Due ${nextDueDate})` : ''}`,
+        entityType: 'property',
+        entityId: req.params.id
+      });
+    }
+
     const updated = db.prepare(`
       SELECT c.*, tm.name AS assigned_to_name
       FROM property_checklist_items c
@@ -1452,17 +1839,23 @@ function createApp(options = {}) {
     const title = String(req.body.title || req.file.originalname).trim();
     const stageId = req.body.stageId ? Number(req.body.stageId) : property.current_stage_id;
     const accessLevel = req.body.accessLevel || 'all';
+    const docStatus = DOCUMENT_STATUSES.includes(req.body.status) ? req.body.status : 'Approved';
+    const contactId = req.body.contactId || property.primary_contact_id || null;
     const notes = req.body.notes || '';
 
     db.prepare(`
       INSERT INTO property_documents (
-        id, property_id, stage_id, category, title, original_filename, stored_filename,
+        id, property_id, contact_id, stage_id, document_group_id, version_number, is_latest, status,
+        category, title, original_filename, stored_filename,
         mime_type, size_bytes, access_level, uploaded_by_id, uploaded_by_name, notes, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       docId,
       property.id,
+      contactId,
       stageId,
+      docId,
+      docStatus,
       category,
       title,
       req.file.originalname,
@@ -1481,7 +1874,7 @@ function createApp(options = {}) {
     logActivity(property.id, {
       activityType: 'document_uploaded',
       title: `Uploaded document: ${title}`,
-      body: `Category: ${category} | Access: ${accessLevel} | File: ${req.file.originalname}`,
+      body: `Category: ${category} | Status: ${docStatus} | Access: ${accessLevel} | File: ${req.file.originalname}`,
       stageId,
       author: req.currentUser
     });
@@ -1506,7 +1899,7 @@ function createApp(options = {}) {
       });
     }
 
-    const filePath = path.join(uploadDir, doc.property_id, doc.stored_filename);
+    const filePath = resolveDocDiskPath(uploadDir, doc);
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'Stored file missing on disk' });
     }
@@ -1524,12 +1917,14 @@ function createApp(options = {}) {
       return res.status(403).json({ error: 'Insufficient permission to modify this document' });
     }
 
+    const nextStatus = req.body.status && DOCUMENT_STATUSES.includes(req.body.status) ? req.body.status : doc.status;
     db.prepare(`
-      UPDATE property_documents SET title = ?, category = ?, access_level = ?, notes = ? WHERE id = ?
+      UPDATE property_documents SET title = ?, category = ?, access_level = ?, status = ?, notes = ? WHERE id = ?
     `).run(
       req.body.title ?? doc.title,
       req.body.category ?? doc.category,
       req.body.accessLevel ?? doc.access_level,
+      nextStatus,
       req.body.notes ?? doc.notes,
       doc.id
     );
@@ -1546,17 +1941,19 @@ function createApp(options = {}) {
       return res.status(403).json({ error: 'Insufficient permission to delete this document' });
     }
 
-    const filePath = path.join(uploadDir, doc.property_id, doc.stored_filename);
+    const filePath = resolveDocDiskPath(uploadDir, doc);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     db.prepare('DELETE FROM property_documents WHERE id = ?').run(doc.id);
 
-    logActivity(doc.property_id, {
-      activityType: 'document_deleted',
-      title: `Removed document: ${doc.title}`,
-      body: `Original filename: ${doc.original_filename}`,
-      stageId: doc.stage_id,
-      author: req.currentUser
-    });
+    if (doc.property_id) {
+      logActivity(doc.property_id, {
+        activityType: 'document_deleted',
+        title: `Removed document: ${doc.title}`,
+        body: `Original filename: ${doc.original_filename}`,
+        stageId: doc.stage_id,
+        author: req.currentUser
+      });
+    }
 
     res.json({ deleted: true });
   });
@@ -1767,6 +2164,19 @@ function createApp(options = {}) {
     res.json({ found: Boolean(property), property });
   });
 
+  crmHelpers = registerCrmModules({
+    app,
+    db,
+    uploadDir,
+    upload,
+    uid,
+    requireAuth,
+    requireAdmin,
+    logActivity,
+    createPropertyRecord,
+    canAccessDocument
+  });
+
   // Serve Flaticon UIcons locally + Frontend Static Assets
   const flaticonDir = path.join(rootDir, 'node_modules', '@flaticon', 'flaticon-uicons');
   if (fs.existsSync(flaticonDir)) {
@@ -1774,6 +2184,9 @@ function createApp(options = {}) {
   }
   const publicDir = path.join(rootDir, 'public');
   app.use(express.static(publicDir));
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.originalUrl}` });
+  });
   app.get('/{*splat}', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     res.sendFile(path.join(publicDir, 'index.html'));

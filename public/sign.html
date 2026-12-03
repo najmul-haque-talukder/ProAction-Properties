@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Electronic Signature Portal — ProAction Properties</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/regular/rounded.css" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/solid/rounded.css" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .sig-pad-wrap {
+      border: 2px dashed #c7c2e2;
+      border-radius: 12px;
+      background: #faf9ff;
+      position: relative;
+      overflow: hidden;
+    }
+    #sigCanvas {
+      width: 100%;
+      height: 190px;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .agreement-viewer {
+      background: #fafafe;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      max-height: 360px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body class="public-intake-body">
+  <div class="intake-shell" style="max-width:860px;">
+    <div class="intake-header">
+      <div class="brand" style="border-bottom:none;padding:0;margin:0;">
+        <div class="brand-mark"><i class="fi fi-sr-file-signature"></i></div>
+        <div>
+          <div class="brand-name" style="color:var(--text);">ProAction Properties</div>
+          <div class="brand-sub" style="color:var(--text-muted);">Secure Electronic Signature &amp; Agreement Portal</div>
+        </div>
+      </div>
+      <span id="sigStatusBadge" class="badge badge-info">Loading Agreement...</span>
+    </div>
+
+    <div id="sigLoading" class="card"><div class="card-body">Loading signature request...</div></div>
+    <div id="sigErrorBox" class="card hidden"><div class="card-body" style="color:var(--danger);font-weight:600;" id="sigErrorMsg"></div></div>
+
+    <div id="sigSignedBox" class="card hidden">
+      <div class="card-body" style="padding:28px;">
+        <div style="display:flex;align-items:center;gap:12px;color:var(--success);margin-bottom:12px;">
+          <i class="fi fi-sr-badge-check" style="font-size:28px;"></i>
+          <div>
+            <h2 style="margin:0;font-size:18px;">Document Electronically Signed</h2>
+            <div style="font-size:13px;color:var(--text-muted);" id="signedMetaLine"></div>
+          </div>
+        </div>
+        <div id="signedHashLine" style="font-family:monospace;font-size:11.5px;background:#f4f3fa;padding:10px 12px;border-radius:8px;word-break:break-all;margin-bottom:16px;"></div>
+        <a id="downloadSignedPdfBtn" href="#" target="_blank" class="btn btn-primary">
+          <i class="fi fi-rr-download"></i> Download Executed Signed PDF
+        </a>
+      </div>
+    </div>
+
+    <div id="sigWorkspace" class="card hidden">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-title-icon"><i class="fi fi-sr-document-signed"></i></div>
+          <div>
+            <h1 class="card-title" id="agreementTitle" style="font-size:18px;">Agreement</h1>
+            <div id="agreementSub" style="font-size:12.5px;color:var(--text-muted);"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body" style="display:flex;flex-direction:column;gap:18px;">
+        <div id="pdfPreviewWrap" class="hidden">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:13px;">Attached Agreement Document</strong>
+            <a id="openSourceDocLink" href="#" target="_blank" class="btn btn-secondary btn-sm">Open in New Tab</a>
+          </div>
+          <iframe id="sourcePdfFrame" style="width:100%;height:380px;border:1px solid var(--border);border-radius:10px;background:#fff;"></iframe>
+        </div>
+
+        <div id="agreementTextWrap" class="hidden">
+          <div style="font-weight:700;font-size:13px;margin-bottom:6px;">Agreement Terms</div>
+          <div id="agreementTextBody" class="agreement-viewer"></div>
+        </div>
+
+        <form id="signSubmitForm" class="form-grid" style="border-top:1px solid var(--border);padding-top:16px;">
+          <div class="form-group">
+            <label>Signer Full Legal Name *</label>
+            <input id="signerNameInput" class="input" required placeholder="Full Legal Name" />
+          </div>
+          <div class="form-group">
+            <label>Verify Signer Email Address *</label>
+            <input id="signerEmailInput" type="email" class="input" required placeholder="Must match invited email" />
+          </div>
+
+          <div class="form-group full">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label style="margin:0;">Draw Signature Below (Mouse or Touchscreen) *</label>
+              <button type="button" id="clearSigBtn" class="btn btn-secondary btn-sm">Clear Signature</button>
+            </div>
+            <div class="sig-pad-wrap">
+              <canvas id="sigCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="form-group full">
+            <label style="display:flex;align-items:flex-start;gap:10px;font-weight:500;font-size:13px;background:#f8f7fd;padding:12px;border-radius:10px;border:1px solid var(--border);">
+              <input type="checkbox" id="consentCheck" required style="margin-top:3px;" />
+              <span>I agree to conduct this transaction electronically under the U.S. ESIGN Act and UETA, verify my identity above, and intend my drawn signature to serve as a legally binding signature on this document.</span>
+            </label>
+          </div>
+
+          <div class="form-group full">
+            <button type="submit" id="signSubmitBtn" class="btn btn-primary" style="width:100%;padding:13px;font-size:14.5px;">
+              <i class="fi fi-sr-check-circle"></i> Execute &amp; Sign Agreement
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (async function () {
+      const token = new URLSearchParams(window.location.search).get('token') || '';
+      const loading = document.getElementById('sigLoading');
+      const errBox = document.getElementById('sigErrorBox');
+      const errMsg = document.getElementById('sigErrorMsg');
+      const signedBox = document.getElementById('sigSignedBox');
+      const workspace = document.getElementById('sigWorkspace');
+      const badge = document.getElementById('sigStatusBadge');
+
+      if (!token) {
+        loading.classList.add('hidden');
+        errBox.classList.remove('hidden');
+        errMsg.textContent = 'Missing signing token. Please use the full link sent to you by ProAction Properties.';
+        badge.textContent = 'Invalid Link';
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/sign/${encodeURIComponent(token)}`);
+        const data = await res.json();
+        loading.classList.add('hidden');
+        if (!res.ok) throw new Error(data.error || 'Unable to load agreement.');
+
+        if (data.status === 'signed') {
+          showSignedState(data);
+          return;
+        }
+
+        badge.textContent = data.agreementType || 'Ready to Sign';
+        document.getElementById('agreementTitle').textContent = data.title;
+        document.getElementById('agreementSub').textContent = `${data.agreementType} • Invited Signer: ${data.signerName} (${data.signerEmail})`;
+        document.getElementById('signerNameInput').value = data.signerName || '';
+        document.getElementById('signerEmailInput').value = data.signerEmail || '';
+
+        if (data.hasSourceDocument && data.sourceDocumentUrl) {
+          document.getElementById('pdfPreviewWrap').classList.remove('hidden');
+          document.getElementById('sourcePdfFrame').src = data.sourceDocumentUrl;
+          document.getElementById('openSourceDocLink').href = data.sourceDocumentUrl;
+        }
+        if (data.agreementBody) {
+          document.getElementById('agreementTextWrap').classList.remove('hidden');
+          document.getElementById('agreementTextBody').textContent = data.agreementBody;
+        }
+        workspace.classList.remove('hidden');
+        initCanvas();
+      } catch (err) {
+        loading.classList.add('hidden');
+        errBox.classList.remove('hidden');
+        errMsg.textContent = err.message;
+        badge.textContent = 'Unavailable';
+        badge.className = 'badge badge-danger';
+      }
+
+      let hasStroke = false;
+      function initCanvas() {
+        const canvas = document.getElementById('sigCanvas');
+        const ctx = canvas.getContext('2d');
+        const ratio = Math.max(window.devicePixelRatio || 1, 1);
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = (rect.width || 700) * ratio;
+        canvas.height = (rect.height || 190) * ratio;
+        ctx.scale(ratio, ratio);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#181433';
+
+        let drawing = false;
+        const pos = (ev) => {
+          const r = canvas.getBoundingClientRect();
+          const pt = ev.touches ? ev.touches[0] : ev;
+          return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+        };
+        const start = (ev) => {
+          ev.preventDefault();
+          drawing = true;
+          hasStroke = true;
+          const p = pos(ev);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+        };
+        const move = (ev) => {
+          if (!drawing) return;
+          ev.preventDefault();
+          const p = pos(ev);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+        };
+        const end = () => { drawing = false; };
+
+        canvas.addEventListener('pointerdown', start);
+        canvas.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        canvas.addEventListener('touchstart', start, { passive: false });
+        canvas.addEventListener('touchmove', move, { passive: false });
+        canvas.addEventListener('touchend', end);
+
+        document.getElementById('clearSigBtn').addEventListener('click', () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          hasStroke = false;
+        });
+
+        document.getElementById('signSubmitForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!hasStroke) {
+            alert('Please draw your signature in the signature box first.');
+            return;
+          }
+          const btn = document.getElementById('signSubmitBtn');
+          btn.disabled = true;
+          btn.textContent = 'Generating Executed PDF...';
+          try {
+            const payload = {
+              signerName: document.getElementById('signerNameInput').value.trim(),
+              signerEmail: document.getElementById('signerEmailInput').value.trim(),
+              consentAccepted: document.getElementById('consentCheck').checked,
+              signatureDataUrl: canvas.toDataURL('image/png')
+            };
+            const res = await fetch(`/api/sign/${encodeURIComponent(token)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            const out = await res.json();
+            if (!res.ok) throw new Error(out.error || 'Failed to submit signature.');
+            workspace.classList.add('hidden');
+            showSignedState(out);
+          } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fi fi-sr-check-circle"></i> Execute &amp; Sign Agreement';
+          }
+        });
+      }
+
+      function showSignedState(info) {
+        badge.textContent = 'Signed & Executed';
+        badge.className = 'badge badge-success';
+        signedBox.classList.remove('hidden');
+        document.getElementById('signedMetaLine').textContent =
+          `${info.title || 'Agreement'} • Signed ${info.signedAt ? new Date(info.signedAt).toLocaleString() : ''} • Auto-attached to ProAction CRM`;
+        document.getElementById('signedHashLine').textContent = `Document Integrity SHA-256: ${info.signedSha256 || 'Verified'}`;
+        document.getElementById('downloadSignedPdfBtn').href = info.signedPdfUrl || `/api/sign/${encodeURIComponent(token)}/signed-pdf`;
+      }
+    })();
+  </script>
+</body>
+</html>

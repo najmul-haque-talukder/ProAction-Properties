@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Investor Information Form — ProAction Properties</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/regular/rounded.css" />
+  <link rel="stylesheet" href="/vendor/flaticon/css/solid/rounded.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="public-intake-body">
+  <div class="intake-shell">
+    <div class="intake-header">
+      <div class="brand" style="border-bottom:none;padding:0;margin:0;">
+        <div class="brand-mark"><i class="fi fi-sr-home"></i></div>
+        <div>
+          <div class="brand-name" style="color:var(--text);">ProAction Properties</div>
+          <div class="brand-sub" style="color:var(--text-muted);">Investor Partner &amp; Capital Profile</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="/forms/new-lead.html" class="btn btn-secondary btn-sm">New Lead Form</a>
+        <a href="/forms/buyer.html" class="btn btn-secondary btn-sm">Buyer Form</a>
+        <a href="/forms/seller.html" class="btn btn-secondary btn-sm">Seller Form</a>
+        <a href="/" class="btn btn-secondary btn-sm"><i class="fi fi-rr-user"></i> Team CRM</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-title-icon"><i class="fi fi-sr-chart-histogram"></i></div>
+          <div>
+            <h1 class="card-title" style="font-size:18px;">Investor Information Form</h1>
+            <div style="font-size:12.5px;color:var(--text-muted);">Register your investment buy-box, entity details, liquidity, and closing capabilities for deal alerts.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="formError" class="hidden" style="background:var(--danger-soft);border:1px solid #f5b7b1;color:var(--danger);padding:12px 14px;border-radius:10px;margin-bottom:14px;font-size:13px;"></div>
+        <div id="formSuccess" class="hidden" style="background:var(--success-soft);border:1px solid #bbead0;color:var(--success);padding:16px;border-radius:12px;margin-bottom:14px;">
+          <div style="font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;">
+            <i class="fi fi-sr-check-circle"></i> Investor Profile Registered!
+          </div>
+          <p id="formSuccessMeta" style="margin:6px 0 0;font-size:13px;"></p>
+        </div>
+
+        <form id="investorInfoForm" class="form-grid">
+          <input type="hidden" name="propertyId" />
+          <div class="form-group"><label>Investor Full Name *</label><input name="fullName" class="input" placeholder="e.g. Devon Brooks" required /></div>
+          <div class="form-group"><label>Investment Company / LLC Name *</label><input name="companyName" class="input" placeholder="e.g. Brooks Capital Holdings LLC" required /></div>
+          <div class="form-group"><label>Email Address</label><input name="email" type="email" class="input" placeholder="investor@brookscapital.com" /></div>
+          <div class="form-group"><label>Phone Number</label><input name="phone" class="input" placeholder="(555) 712-9090" /></div>
+          <div class="form-group full"><label>Business / Mailing Address</label><input name="mailingAddress" class="input" placeholder="Suite / Street, City, State, ZIP" /></div>
+
+          <div class="form-group full">
+            <label>Investment Strategies *</label>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;padding:6px 0;">
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="strategies" value="Fix &amp; Flip" checked /> Fix &amp; Flip</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="strategies" value="Buy &amp; Hold Rental" /> Buy &amp; Hold Rental</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="strategies" value="Short-Sale Assignment" /> Short-Sale Acquisition</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="strategies" value="Creative Finance / Sub-To" /> Creative Finance / Sub-To</label>
+              <label style="display:flex;align-items:center;gap:5px;font-weight:500;"><input type="checkbox" name="strategies" value="Joint Venture Capital" /> Joint Venture Capital</label>
+            </div>
+          </div>
+
+          <div class="form-group"><label>Target Markets / ZIP Codes *</label><input name="targetMarkets" class="input" placeholder="Central FL, Tampa Bay, Jacksonville" required /></div>
+          <div class="form-group"><label>Maximum Purchase Budget ($) *</label><input name="maxBudget" type="number" min="0" class="input" placeholder="650000" required /></div>
+          <div class="form-group"><label>Target Net ROI / Cap Rate (%)</label><input name="targetRoi" class="input" placeholder="e.g. 15% ROI or 8% Cap" /></div>
+          <div class="form-group">
+            <label>Fastest Closing Capability *</label>
+            <select name="closingTimeline" class="select" required>
+              <option value="7 Days">7 Days</option>
+              <option value="14 Days" selected>14 Days</option>
+              <option value="21 Days">21 Days</option>
+              <option value="30 Days">30 Days</option>
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label>Primary Capital Source *</label>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;padding:6px 0;">
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="capitalSource" value="Liquid Cash" checked /> Liquid Cash</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="capitalSource" value="Hard Money + Gap" /> Hard Money + Gap</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="capitalSource" value="Self-Directed IRA / 401k" /> Self-Directed IRA / 401k</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="capitalSource" value="Private Syndicate" /> Private Syndicate</label>
+            </div>
+          </div>
+
+          <div class="form-group" data-show-when="capitalSource=Hard Money + Gap|Private Syndicate">
+            <label>Capital Partner / Hard Money Lender</label>
+            <input name="capitalPartner" class="input" placeholder="Lender or Syndicate Name" />
+          </div>
+          <div class="form-group">
+            <label>Accredited Investor?</label>
+            <div style="display:flex;gap:14px;padding:8px 0;">
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="accreditedInvestor" value="Yes" /> Yes</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:500;"><input type="radio" name="accreditedInvestor" value="No" checked /> No</label>
+            </div>
+          </div>
+
+          <div class="form-group"><label>Available Proof of Funds ($)</label><input name="pofAmount" type="number" min="0" class="input" placeholder="250000" /></div>
+          <div class="form-group"><label>Target Acquisition / Closing Date</label><input name="expectedClosingDate" type="date" class="input" /></div>
+          <div class="form-group full"><label>Specific Property Interest (Optional)</label><input name="propertyAddress" class="input" placeholder="Leave blank if registering general buy-box criteria" /></div>
+
+          <div class="form-group full">
+            <label>Deal Criteria &amp; Rehab Scope Notes</label>
+            <textarea name="notes" class="textarea" placeholder="Preferred rehab level (light cosmetic vs. full gut), minimum ARV spread, JV preferences..."></textarea>
+          </div>
+
+          <div class="form-group full">
+            <label>Upload Proof of Funds / Entity Formation Docs (Optional)</label>
+            <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" class="input" />
+          </div>
+
+          <div class="form-group full">
+            <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">
+              <i class="fi fi-rr-check"></i> Submit Investor Profile
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <script src="/forms/form-helper.js"></script>
+  <script>window.ProActionPublicForms.bindPublicForm('investorInfoForm', 'investor');</script>
+</body>
+</html>

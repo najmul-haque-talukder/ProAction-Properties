@@ -66,9 +66,20 @@ function createDatabase(dbPath, options = {}) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS pipelines (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 1,
+      ghl_pipeline_id TEXT,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS pipeline_stages (
-      id INTEGER PRIMARY KEY,
-      slug TEXT NOT NULL UNIQUE,
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pipeline_id TEXT NOT NULL DEFAULT 'pip-short-sale' REFERENCES pipelines(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL,
       name TEXT NOT NULL,
       description TEXT NOT NULL,
       sort_order INTEGER NOT NULL,
@@ -83,6 +94,24 @@ function createDatabase(dbPath, options = {}) {
       default_assignee_id TEXT REFERENCES team_members(id) ON DELETE SET NULL,
       default_due_offset_days INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS contacts (
+      id TEXT PRIMARY KEY,
+      category TEXT NOT NULL DEFAULT 'General Lead',
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      company_entity TEXT NOT NULL DEFAULT '',
+      mailing_address TEXT NOT NULL DEFAULT '',
+      lead_source TEXT NOT NULL DEFAULT 'Manual Entry',
+      assigned_to_id TEXT REFERENCES team_members(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      custom_fields_json TEXT NOT NULL DEFAULT '{}',
+      notes TEXT NOT NULL DEFAULT '',
+      created_by_id TEXT REFERENCES team_members(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -107,10 +136,13 @@ function createDatabase(dbPath, options = {}) {
       referral_source TEXT NOT NULL DEFAULT 'Manual Entry',
       lead_origin TEXT NOT NULL DEFAULT 'manual',
       assigned_member_id TEXT REFERENCES team_members(id) ON DELETE SET NULL,
+      primary_contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+      pipeline_id TEXT NOT NULL DEFAULT 'pip-short-sale' REFERENCES pipelines(id),
       current_stage_id INTEGER NOT NULL REFERENCES pipeline_stages(id),
       foreclosure_date TEXT,
       foreclosure_notes TEXT NOT NULL DEFAULT '',
       approval_expiration_date TEXT,
+      expected_closing_date TEXT,
       mls_number TEXT NOT NULL DEFAULT '',
       title_company TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'active',
@@ -119,6 +151,16 @@ function createDatabase(dbPath, options = {}) {
       ghl_location_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS opportunity_contacts (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+      relationship_role TEXT NOT NULL DEFAULT 'Seller',
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      UNIQUE(property_id, contact_id, relationship_role)
     );
 
     CREATE TABLE IF NOT EXISTS property_checklist_items (
@@ -142,8 +184,13 @@ function createDatabase(dbPath, options = {}) {
 
     CREATE TABLE IF NOT EXISTS property_documents (
       id TEXT PRIMARY KEY,
-      property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      property_id TEXT REFERENCES properties(id) ON DELETE CASCADE,
+      contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
       stage_id INTEGER REFERENCES pipeline_stages(id) ON DELETE SET NULL,
+      document_group_id TEXT,
+      version_number INTEGER NOT NULL DEFAULT 1,
+      is_latest INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'Approved',
       category TEXT NOT NULL,
       title TEXT NOT NULL,
       original_filename TEXT NOT NULL,
@@ -167,6 +214,98 @@ function createDatabase(dbPath, options = {}) {
       author_id TEXT REFERENCES team_members(id) ON DELETE SET NULL,
       author_name TEXT NOT NULL,
       metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS form_submissions (
+      id TEXT PRIMARY KEY,
+      form_type TEXT NOT NULL,
+      contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+      property_id TEXT REFERENCES properties(id) ON DELETE SET NULL,
+      submitter_name TEXT NOT NULL DEFAULT '',
+      submitter_email TEXT NOT NULL DEFAULT '',
+      submitter_phone TEXT NOT NULL DEFAULT '',
+      payload_json TEXT NOT NULL,
+      attachments_json TEXT NOT NULL DEFAULT '[]',
+      ip_address TEXT NOT NULL DEFAULT '',
+      user_agent TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS entity_audit_logs (
+      id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      field_name TEXT,
+      old_value TEXT,
+      new_value TEXT,
+      summary TEXT NOT NULL,
+      actor_id TEXT REFERENCES team_members(id) ON DELETE SET NULL,
+      actor_name TEXT NOT NULL,
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS signature_requests (
+      id TEXT PRIMARY KEY,
+      signing_token TEXT NOT NULL UNIQUE,
+      agreement_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+      property_id TEXT REFERENCES properties(id) ON DELETE SET NULL,
+      source_document_id TEXT REFERENCES property_documents(id) ON DELETE SET NULL,
+      signed_document_id TEXT REFERENCES property_documents(id) ON DELETE SET NULL,
+      signer_name TEXT NOT NULL,
+      signer_email TEXT NOT NULL,
+      agreement_body TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      document_sha256 TEXT NOT NULL DEFAULT '',
+      signed_sha256 TEXT NOT NULL DEFAULT '',
+      signature_image_path TEXT NOT NULL DEFAULT '',
+      consent_accepted INTEGER NOT NULL DEFAULT 0,
+      consent_text TEXT NOT NULL DEFAULT '',
+      signer_ip TEXT NOT NULL DEFAULT '',
+      signer_user_agent TEXT NOT NULL DEFAULT '',
+      expires_at TEXT,
+      viewed_at TEXT,
+      signed_at TEXT,
+      created_by_id TEXT REFERENCES team_members(id) ON DELETE SET NULL,
+      created_by_name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS signature_audit_logs (
+      id TEXT PRIMARY KEY,
+      signature_request_id TEXT NOT NULL REFERENCES signature_requests(id) ON DELETE CASCADE,
+      event_type TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      actor_email TEXT NOT NULL DEFAULT '',
+      ip_address TEXT NOT NULL DEFAULT '',
+      user_agent TEXT NOT NULL DEFAULT '',
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      recipient_user_id TEXT REFERENCES team_members(id) ON DELETE CASCADE,
+      event_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      entity_type TEXT,
+      entity_id TEXT,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS email_outbox (
+      id TEXT PRIMARY KEY,
+      recipient_email TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      body_text TEXT NOT NULL,
+      status TEXT NOT NULL,
+      error_text TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
 
@@ -225,12 +364,100 @@ function createDatabase(dbPath, options = {}) {
     );
   `);
 
+  migrateLegacyColumns(db);
   seedSystemDefaults(db, options);
   return db;
 }
 
+function migrateLegacyColumns(db) {
+  const stageCols = db.prepare('PRAGMA table_info(pipeline_stages)').all().map((c) => c.name);
+  if (!stageCols.includes('pipeline_id')) {
+    db.exec("ALTER TABLE pipeline_stages ADD COLUMN pipeline_id TEXT NOT NULL DEFAULT 'pip-short-sale';");
+  }
+
+  const propCols = db.prepare('PRAGMA table_info(properties)').all().map((c) => c.name);
+  if (!propCols.includes('pipeline_id')) {
+    db.exec("ALTER TABLE properties ADD COLUMN pipeline_id TEXT NOT NULL DEFAULT 'pip-short-sale';");
+  }
+  if (!propCols.includes('primary_contact_id')) {
+    db.exec('ALTER TABLE properties ADD COLUMN primary_contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL;');
+  }
+  if (!propCols.includes('expected_closing_date')) {
+    db.exec('ALTER TABLE properties ADD COLUMN expected_closing_date TEXT;');
+  }
+
+  const docCols = db.prepare('PRAGMA table_info(property_documents)').all();
+  const docColNames = docCols.map((c) => c.name);
+  const propIdCol = docCols.find((c) => c.name === 'property_id');
+  const needsDocRebuild = !docColNames.includes('document_group_id') || (propIdCol && propIdCol.notnull === 1);
+
+  if (needsDocRebuild) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec('BEGIN;');
+    try {
+      db.exec(`
+        CREATE TABLE property_documents_v2 (
+          id TEXT PRIMARY KEY,
+          property_id TEXT REFERENCES properties(id) ON DELETE CASCADE,
+          contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+          stage_id INTEGER REFERENCES pipeline_stages(id) ON DELETE SET NULL,
+          document_group_id TEXT,
+          version_number INTEGER NOT NULL DEFAULT 1,
+          is_latest INTEGER NOT NULL DEFAULT 1,
+          status TEXT NOT NULL DEFAULT 'Approved',
+          category TEXT NOT NULL,
+          title TEXT NOT NULL,
+          original_filename TEXT NOT NULL,
+          stored_filename TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          access_level TEXT NOT NULL DEFAULT 'all',
+          uploaded_by_id TEXT REFERENCES team_members(id) ON DELETE SET NULL,
+          uploaded_by_name TEXT NOT NULL,
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+      `);
+      db.exec(`
+        INSERT INTO property_documents_v2 (
+          id, property_id, contact_id, stage_id, document_group_id, version_number, is_latest, status,
+          category, title, original_filename, stored_filename, mime_type, size_bytes, access_level,
+          uploaded_by_id, uploaded_by_name, notes, created_at
+        )
+        SELECT
+          id, property_id, NULL, stage_id, id, 1, 1, 'Approved',
+          category, title, original_filename, stored_filename, mime_type, size_bytes, access_level,
+          uploaded_by_id, uploaded_by_name, notes, created_at
+        FROM property_documents;
+      `);
+      db.exec('DROP TABLE property_documents;');
+      db.exec('ALTER TABLE property_documents_v2 RENAME TO property_documents;');
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+}
+
 function seedSystemDefaults(db, options = {}) {
   const now = new Date().toISOString();
+
+  // Seed default ProAction Properties pipeline if none exists
+  const existingPipelines = db.prepare('SELECT COUNT(*) AS cnt FROM pipelines').get().cnt;
+  if (existingPipelines === 0) {
+    db.prepare(`
+      INSERT INTO pipelines (id, name, description, is_default, sort_order, created_at)
+      VALUES ('pip-short-sale', 'ProAction Properties', 'Standard 12-stage short-sale property tracking from New Lead through Closed / Funded.', 1, 1, ?)
+    `).run(now);
+  } else {
+    db.prepare(`
+      UPDATE pipelines SET name = 'ProAction Properties'
+      WHERE id = 'pip-short-sale' AND name = 'Short-Sale Pipeline'
+    `).run();
+  }
 
   // Seed default Admin account when database has no users
   if (options.seedDefaultAdmin !== false) {
@@ -254,8 +481,8 @@ function seedSystemDefaults(db, options = {}) {
   const existingStages = db.prepare('SELECT COUNT(*) AS cnt FROM pipeline_stages').get().cnt;
   if (existingStages === 0) {
     const insertStage = db.prepare(`
-      INSERT INTO pipeline_stages (id, slug, name, description, sort_order)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO pipeline_stages (id, pipeline_id, slug, name, description, sort_order)
+      VALUES (?, 'pip-short-sale', ?, ?, ?, ?)
     `);
     const insertTemplate = db.prepare(`
       INSERT INTO stage_template_items (id, stage_id, title, sort_order, is_active, created_at, updated_at)
@@ -279,13 +506,14 @@ function seedSystemDefaults(db, options = {}) {
   }
 }
 
-function createChecklistFromTemplatesForProperty(db, propertyId) {
+function createChecklistFromTemplatesForProperty(db, propertyId, pipelineId = 'pip-short-sale') {
   const templates = db.prepare(`
-    SELECT id, stage_id, title, sort_order, default_assignee_id, default_due_offset_days
-    FROM stage_template_items
-    WHERE is_active = 1
-    ORDER BY stage_id ASC, sort_order ASC
-  `).all();
+    SELECT t.id, t.stage_id, t.title, t.sort_order, t.default_assignee_id, t.default_due_offset_days
+    FROM stage_template_items t
+    JOIN pipeline_stages ps ON ps.id = t.stage_id
+    WHERE t.is_active = 1 AND ps.pipeline_id = ?
+    ORDER BY ps.sort_order ASC, t.sort_order ASC
+  `).all(pipelineId);
 
   const insertItem = db.prepare(`
     INSERT INTO property_checklist_items (

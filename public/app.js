@@ -1,8 +1,13 @@
+import { createCrmModulesUi } from '/crmModulesUi.js';
+
 const state = {
   user: null,
   meta: null,
   view: 'dashboard',
   pipelineMode: 'kanban',
+  selectedPipelineId: 'pip-short-sale',
+  selectedTemplatePipelineId: 'pip-short-sale',
+  highlightStageId: null,
   search: '',
   selectedPropertyId: null,
   selectedPropertyData: null,
@@ -13,6 +18,19 @@ const state = {
   ghlEmbed: false,
   latestDashboard: null
 };
+
+const crmUi = createCrmModulesUi({
+  state,
+  api,
+  esc,
+  fi,
+  openModal,
+  closeModal,
+  showToast,
+  fmtDateTime,
+  navigate,
+  renderPropertyDetail
+});
 
 function esc(val) {
   return String(val ?? '')
@@ -198,17 +216,27 @@ function setActiveNav(view) {
 async function navigate(view, opts = {}) {
   state.view = view;
   if (opts.propertyId !== undefined) state.selectedPropertyId = opts.propertyId;
-  if (opts.stageId !== undefined) state.filterStageId = opts.stageId;
+  if (opts.pipelineId !== undefined) state.selectedPipelineId = opts.pipelineId;
+  state.highlightStageId = opts.highlightStageId ?? null;
+  state.filterStageId = null;
   setActiveNav(view === 'property' ? 'pipeline' : view);
 
+  const viewEl = document.getElementById('viewContent');
+  viewEl.classList.toggle('pipeline-active', view === 'pipeline' && state.pipelineMode === 'kanban');
+
   const firstName = state.user ? state.user.name.split(' ')[0] : 'Team';
+  const activePipeline = state.meta?.pipelines?.find((p) => p.id === state.selectedPipelineId) || state.meta?.pipelines?.[0];
+  const stageCount = activePipeline?.stages?.length || 12;
 
   const titles = {
     dashboard: [`Welcome back, ${firstName}!`, "Here's an overview of your short-sale pipeline, checklists and upcoming deadlines."],
-    pipeline: ['Short-Sale Pipeline', '12-stage transaction board with live checklist completion and flexible stage movement.'],
+    contacts: ['Contacts & Lead Directory', 'Manage Buyers, Sellers, Investors & General Leads with duplicate checks and multi-deal links.'],
+    pipeline: [activePipeline?.name || 'ProAction Properties', `${stageCount}-stage transaction board with live checklist completion and flexible stage movement.`],
     property: ['Property Transaction File', 'Manage stage-specific checklists, documents, lender updates and foreclosure tracking.'],
     templates: ['Stage Checklist Templates', 'Customize standard tasks per stage without altering existing deals unless chosen.'],
+    signatures: ['Electronic Signatures', 'Prepare, send, verify, and download executed PDF agreements with full audit trails.'],
     accountability: ['Team, Users & Follow-Up Reminders', 'Manage team accounts, track accountability and handle scheduled follow-ups.'],
+    audit: ['Public Forms, Historical Audit & Backups', 'Access all 4 public collection forms, preserved submissions, field-level change logs and DB backups.'],
     ghl: ['GoHighLevel Sync & Blueprint', 'Configure two-way GHL Opportunity sync, stage mappings and inbound webhooks.']
   };
 
@@ -217,17 +245,20 @@ async function navigate(view, opts = {}) {
   document.getElementById('viewSubtitle').textContent = subtitle;
 
   if (view === 'dashboard') await renderDashboard();
+  else if (view === 'contacts') await crmUi.renderContactsView();
   else if (view === 'pipeline') await renderPipeline();
   else if (view === 'property') await renderPropertyDetail(state.selectedPropertyId);
   else if (view === 'templates') await renderTemplates();
+  else if (view === 'signatures') await crmUi.renderSignaturesView();
   else if (view === 'accountability') await renderAccountability();
+  else if (view === 'audit') await crmUi.renderAuditAndFormsView();
   else if (view === 'ghl') await renderGhlView();
 }
 
 function updateTopAlertBell(data) {
   state.latestDashboard = data;
   const s = data.summary;
-  const count = (s.totalOverdueTasks || 0) + (s.overdueRemindersCount || 0) + (s.dueSoonRemindersCount || 0) + (s.criticalForeclosuresCount || 0);
+  const count = (s.totalOverdueTasks || 0) + (s.overdueRemindersCount || 0) + (s.dueSoonRemindersCount || 0) + (s.criticalForeclosuresCount || 0) + (s.unreadNotificationsCount || 0);
   const dot = document.getElementById('topAlertDot');
   if (count > 0) {
     dot.textContent = String(count);
@@ -240,89 +271,20 @@ function updateTopAlertBell(data) {
 function openAlertsCenterModal() {
   const data = state.latestDashboard;
   if (!data) {
-    navigate('accountability');
+    crmUi.openNotificationsAndAlertsModal([], [], []);
     return;
   }
   const urgentReminders = data.pendingReminders.filter((r) => r.isOverdue || r.isDueSoon);
   const criticalForeclosures = data.upcomingForeclosures.filter((f) => f.alertLevel === 'critical' || f.alertLevel === 'overdue' || f.alertLevel === 'warning');
-
-  openModal(
-    'Notification & Deadline Alert Center',
-    `
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <div>
-          <h4 style="margin:0 0 8px;">${fi('alarm-exclamation')} Foreclosure Deadlines (${criticalForeclosures.length})</h4>
-          ${criticalForeclosures.length === 0 ? '<p style="color:var(--text-muted);margin:0;">No urgent foreclosure deadlines.</p>' : `
-            <div class="checklist-list">
-              ${criticalForeclosures.map((f) => `
-                <div class="checklist-row">
-                  <div><strong>${esc(f.address)}</strong> · ${esc(f.foreclosure_date)}</div>
-                  <div style="display:flex;gap:8px;align-items:center;">
-                    ${foreclosureBadgeHtml(f)}
-                    <button class="btn btn-secondary btn-sm" data-alert-prop="${esc(f.id)}">Open</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          `}
-        </div>
-
-        <div>
-          <h4 style="margin:0 0 8px;">${fi('bell')} Due / Overdue Follow-Up Reminders (${urgentReminders.length})</h4>
-          ${urgentReminders.length === 0 ? '<p style="color:var(--text-muted);margin:0;">No overdue or due-soon reminders.</p>' : `
-            <div class="checklist-list">
-              ${urgentReminders.map((r) => `
-                <div class="checklist-row">
-                  <div>
-                    <strong>${esc(r.title)}</strong>
-                    <div style="font-size:12px;color:var(--text-muted);">${esc(r.property_address)} · ${esc(fmtDateTime(r.due_at))}</div>
-                  </div>
-                  <button class="btn btn-secondary btn-sm" data-alert-prop="${esc(r.property_id)}" data-alert-tab="reminders">Open</button>
-                </div>
-              `).join('')}
-            </div>
-          `}
-        </div>
-
-        <div>
-          <h4 style="margin:0 0 8px;">${fi('clock')} Overdue Checklist Tasks (${data.overdueTasks.length})</h4>
-          ${data.overdueTasks.length === 0 ? '<p style="color:var(--text-muted);margin:0;">No overdue checklist tasks.</p>' : `
-            <div class="checklist-list">
-              ${data.overdueTasks.slice(0, 8).map((t) => `
-                <div class="checklist-row">
-                  <div>
-                    <strong>${esc(t.title)}</strong>
-                    <div style="font-size:12px;color:var(--text-muted);">${esc(t.property_address)} · Stage ${t.stage_id} · ${t.daysOverdue}d overdue</div>
-                  </div>
-                  <button class="btn btn-secondary btn-sm" data-alert-prop="${esc(t.property_id)}" data-alert-stage="${t.stage_id}">Inspect</button>
-                </div>
-              `).join('')}
-            </div>
-          `}
-        </div>
-      </div>
-    `,
-    `<button class="btn btn-secondary" id="closeAlertsBtn">Close</button><button class="btn btn-primary" id="viewAllRemindersBtn">Open Full Queue</button>`
-  );
-
-  document.getElementById('closeAlertsBtn').onclick = closeModal;
-  document.getElementById('viewAllRemindersBtn').onclick = () => {
-    closeModal();
-    navigate('accountability');
-  };
-  document.getElementById('modalCard').querySelectorAll('[data-alert-prop]').forEach((btn) => {
-    btn.onclick = () => {
-      closeModal();
-      state.selectedPropertyTab = btn.dataset.alertTab || 'checklists';
-      state.selectedStageInProperty = btn.dataset.alertStage ? Number(btn.dataset.alertStage) : null;
-      navigate('property', { propertyId: btn.dataset.alertProp });
-    };
-  });
+  crmUi.openNotificationsAndAlertsModal(urgentReminders, criticalForeclosures, data.overdueTasks || []);
 }
 
 /* ---------------- DASHBOARD ---------------- */
 async function renderDashboard() {
-  const data = await api('/api/dashboard');
+  const activePipeline = state.meta?.pipelines?.find((p) => p.id === state.selectedPipelineId) || state.meta?.pipelines?.[0];
+  const pipelineId = activePipeline ? activePipeline.id : 'pip-short-sale';
+  state.selectedPipelineId = pipelineId;
+  const data = await api(`/api/dashboard?pipelineId=${encodeURIComponent(pipelineId)}`);
   const s = data.summary;
   updateTopAlertBell(data);
   const el = document.getElementById('viewContent');
@@ -387,16 +349,21 @@ async function renderDashboard() {
           <div class="card-title-icon">${fi('apps', true)}</div>
           <h2 class="card-title">Properties by Pipeline Stage</h2>
         </div>
-        <button class="btn btn-secondary btn-sm" id="dashOpenPipelineBtn">
-          <span>View full pipeline</span>
-          ${fi('arrow-right')}
-        </button>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <select id="dashPipelineSelect" class="input-select" style="width:210px;padding:6px 10px;font-size:12.5px;">
+            ${(state.meta?.pipelines || []).map((pip) => `<option value="${esc(pip.id)}" ${pip.id === pipelineId ? 'selected' : ''}>${esc(pip.name)}</option>`).join('')}
+          </select>
+          <button class="btn btn-secondary btn-sm" id="dashOpenPipelineBtn">
+            <span>View full pipeline</span>
+            ${fi('arrow-right')}
+          </button>
+        </div>
       </div>
       <div class="card-body">
         <div class="stage-mini-grid">
-          ${data.stageCounts.map((st) => `
+          ${data.stageCounts.map((st, idx) => `
             <div class="stage-mini-card" data-stage-jump="${st.id}">
-              <div class="stage-mini-num">STAGE ${st.id}</div>
+              <div class="stage-mini-num">STAGE ${idx + 1}</div>
               <div class="stage-mini-name">${esc(st.name)}</div>
               <div class="stage-mini-count">${st.count} <span style="font-size:12px;font-weight:500;color:var(--text-muted)">active</span></div>
             </div>
@@ -503,9 +470,13 @@ async function renderDashboard() {
   if (document.getElementById('emptyNewDealBtn')) {
     document.getElementById('emptyNewDealBtn').onclick = () => openNewPropertyModal();
   }
-  document.getElementById('dashOpenPipelineBtn').onclick = () => navigate('pipeline', { stageId: null });
+  document.getElementById('dashPipelineSelect').onchange = (e) => {
+    state.selectedPipelineId = e.target.value;
+    renderDashboard();
+  };
+  document.getElementById('dashOpenPipelineBtn').onclick = () => navigate('pipeline', { pipelineId: pipelineId });
   el.querySelectorAll('[data-stage-jump]').forEach((card) => {
-    card.onclick = () => navigate('pipeline', { stageId: Number(card.dataset.stageJump) });
+    card.onclick = () => navigate('pipeline', { pipelineId: pipelineId, highlightStageId: Number(card.dataset.stageJump) });
   });
   el.querySelectorAll('[data-open-prop]').forEach((btn) => {
     btn.onclick = () => {
@@ -518,31 +489,38 @@ async function renderDashboard() {
 
 /* ---------------- PIPELINE KANBAN & LIST VIEW ---------------- */
 async function renderPipeline() {
+  const pipelines = state.meta?.pipelines || [];
+  const activePipeline = pipelines.find((p) => p.id === state.selectedPipelineId) || pipelines[0];
+  if (activePipeline) state.selectedPipelineId = activePipeline.id;
+  const stages = activePipeline ? activePipeline.stages : (state.meta?.stages || []);
+
   const qs = new URLSearchParams();
+  if (activePipeline) qs.set('pipelineId', activePipeline.id);
   if (state.search) qs.set('search', state.search);
   const { properties } = await api(`/api/properties?${qs.toString()}`);
-  const stages = state.meta.stages;
+
   const el = document.getElementById('viewContent');
+  el.classList.toggle('pipeline-active', state.pipelineMode === 'kanban');
 
-  const visibleStages = state.filterStageId
-    ? stages.filter((s) => s.id === state.filterStageId)
-    : stages;
-
-  const filteredProps = state.filterStageId
-    ? properties.filter((p) => p.current_stage_id === state.filterStageId)
-    : properties;
+  const visibleStages = stages;
+  const filteredProps = properties;
 
   el.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <div class="pipeline-toolbar">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <select id="pipelineSelect" class="input-select" style="width:230px;font-weight:600;">
+          ${pipelines.map((pip) => `<option value="${esc(pip.id)}" ${pip.id === activePipeline?.id ? 'selected' : ''}>${esc(pip.name)} (${pip.stages.length})</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm" id="editPipelineBtn" title="Edit Pipeline">${fi('pencil')}</button>
+        <button type="button" class="btn btn-primary btn-sm" id="newPipelineBtn">${fi('plus')} New Pipeline</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="newStageBtn">${fi('plus')} Add Stage</button>
         <div class="segmented-toggle">
           <button type="button" id="modeKanbanBtn" class="${state.pipelineMode === 'kanban' ? 'active' : ''}">${fi('apps')} Board</button>
           <button type="button" id="modeListBtn" class="${state.pipelineMode === 'list' ? 'active' : ''}">${fi('list-check')} List</button>
         </div>
-        ${state.filterStageId ? `<button class="btn btn-secondary btn-sm" id="clearStageFilterBtn">${fi('apps')} Stage ${state.filterStageId} Only · Show All 12</button>` : ''}
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
-        <span style="font-size:13px;font-weight:600;color:var(--text-muted);">${filteredProps.length} Properties</span>
+        <span style="font-size:13px;font-weight:600;color:var(--text-muted);">${filteredProps.length} Properties · ${visibleStages.length} Stages</span>
         <a href="/api/export/pipeline.csv" class="btn btn-secondary btn-sm">${fi('file-export')} Export CSV</a>
       </div>
     </div>
@@ -550,7 +528,7 @@ async function renderPipeline() {
     ${state.pipelineMode === 'list' ? `
       <div class="card">
         <div class="card-body">
-          ${filteredProps.length === 0 ? '<p style="color:var(--text-muted);margin:0;">No properties found. Click "+ New Property Lead" to add one.</p>' : `
+          ${filteredProps.length === 0 ? '<p style="color:var(--text-muted);margin:0;">No properties in this pipeline yet. Click "+ New Property Lead" to add one.</p>' : `
             <div class="table-wrap">
               <table>
                 <thead>
@@ -569,7 +547,7 @@ async function renderPipeline() {
                   ${filteredProps.map((p) => `
                     <tr>
                       <td><strong>${esc(p.address)}</strong><br><span style="font-size:12px;color:var(--text-muted);">${esc(p.city)}${p.state ? ', ' + esc(p.state) : ''}</span></td>
-                      <td><span class="badge badge-purple">Stage ${p.current_stage_id}: ${esc(p.stage_name)}</span></td>
+                      <td><span class="badge badge-purple">${esc(p.stage_name)}</span></td>
                       <td>${esc(p.seller_name || 'TBD')}<br><span style="font-size:12px;color:var(--text-muted);">${esc(p.seller_phone || '')}</span></td>
                       <td>${esc(p.lender_name || '—')}</td>
                       <td><strong>${p.currentStageProgress.completed} / ${p.currentStageProgress.total}</strong> (${p.currentStageProgress.percent}%)</td>
@@ -585,15 +563,19 @@ async function renderPipeline() {
         </div>
       </div>
     ` : `
-      <div class="kanban-board">
-        ${visibleStages.map((stage) => {
+      <div class="kanban-board" id="kanbanBoard">
+        ${visibleStages.map((stage, idx) => {
           const cards = properties.filter((p) => p.current_stage_id === stage.id);
+          const isHighlighted = state.highlightStageId && Number(state.highlightStageId) === Number(stage.id);
           return `
-            <div class="kanban-col" data-stage-col="${stage.id}">
+            <div class="kanban-col ${isHighlighted ? 'stage-highlight' : ''}" data-stage-col="${stage.id}">
               <div class="kanban-col-header">
                 <div class="kanban-col-title">
-                  <span>${stage.id}. ${esc(stage.name)}</span>
-                  <span class="badge badge-purple">${cards.length}</span>
+                  <span>${idx + 1}. ${esc(stage.name)}</span>
+                  <div class="stage-header-actions">
+                    <span class="badge badge-purple">${cards.length}</span>
+                    <button type="button" class="stage-mini-edit-btn" title="Edit Stage" data-edit-stage="${stage.id}">${fi('pencil')}</button>
+                  </div>
                 </div>
                 <div class="kanban-col-desc">${esc(stage.description)}</div>
               </div>
@@ -624,18 +606,43 @@ async function renderPipeline() {
             </div>
           `;
         }).join('')}
+        <button type="button" class="kanban-add-stage-card" id="addStageEndCard">
+          ${fi('plus')}
+          <span>Add New Stage</span>
+        </button>
       </div>
     `}
   `;
 
+  document.getElementById('pipelineSelect').onchange = async (e) => {
+    state.selectedPipelineId = e.target.value;
+    state.highlightStageId = null;
+    await navigate('pipeline', { pipelineId: state.selectedPipelineId });
+  };
+  document.getElementById('newPipelineBtn').onclick = () => openNewPipelineModal();
+  document.getElementById('editPipelineBtn').onclick = () => openEditPipelineModal(activePipeline);
+  document.getElementById('newStageBtn').onclick = () => openNewStageModal(activePipeline);
+  if (document.getElementById('addStageEndCard')) {
+    document.getElementById('addStageEndCard').onclick = () => openNewStageModal(activePipeline);
+  }
+
   document.getElementById('modeKanbanBtn').onclick = () => { state.pipelineMode = 'kanban'; renderPipeline(); };
   document.getElementById('modeListBtn').onclick = () => { state.pipelineMode = 'list'; renderPipeline(); };
 
-  if (state.filterStageId) {
-    document.getElementById('clearStageFilterBtn').onclick = () => {
-      state.filterStageId = null;
-      renderPipeline();
+  el.querySelectorAll('[data-edit-stage]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const stage = stages.find((s) => s.id === Number(btn.dataset.editStage));
+      if (stage) openEditStageModal(stage, activePipeline);
     };
+  });
+
+  if (state.highlightStageId && state.pipelineMode === 'kanban') {
+    const highlightedCol = el.querySelector(`[data-stage-col="${state.highlightStageId}"]`);
+    if (highlightedCol) {
+      highlightedCol.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+    state.highlightStageId = null;
   }
 
   el.querySelectorAll('[data-open-list-prop]').forEach((btn) => {
@@ -683,6 +690,341 @@ async function renderPipeline() {
       }
     };
   });
+}
+
+/* ---------------- PIPELINE & STAGE MODALS ---------------- */
+function openNewPipelineModal() {
+  const draftStages = [
+    { name: 'New Lead', description: 'Initial incoming property lead.' },
+    { name: 'In Progress', description: 'Active review and follow-up.' },
+    { name: 'Closed / Funded', description: 'Transaction completed.' }
+  ];
+
+  openModal(
+    'Create New Pipeline',
+    `
+      <div id="npipError" class="auth-error hidden"></div>
+      <div class="form-grid">
+        <div class="form-group full"><label>Pipeline Name *</label><input id="newPipName" class="input" placeholder="e.g. Wholesale Acquisitions" required /></div>
+        <div class="form-group full"><label>Description</label><input id="newPipDesc" class="input" placeholder="What deals does this pipeline track?" /></div>
+        <div class="form-group full">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label style="margin:0;">Pipeline Stages *</label>
+            <button type="button" class="btn btn-secondary btn-sm" id="addModalStageRowBtn">${fi('plus')} Add Stage</button>
+          </div>
+          <div id="modalStagesList" class="checklist-list"></div>
+        </div>
+      </div>
+    `,
+    `<button class="btn btn-secondary" id="npipCancel">Cancel</button><button class="btn btn-primary" id="npipSave">${fi('plus')} Create Pipeline</button>`,
+    true
+  );
+
+  function syncDraftInputs() {
+    document.querySelectorAll('[data-draft-stage-idx]').forEach((row) => {
+      const idx = Number(row.dataset.draftStageIdx);
+      if (draftStages[idx]) {
+        draftStages[idx].name = row.querySelector('.draft-stage-name').value;
+        draftStages[idx].description = row.querySelector('.draft-stage-desc').value;
+      }
+    });
+  }
+
+  function renderDraftStages() {
+    const list = document.getElementById('modalStagesList');
+    list.innerHTML = draftStages.map((st, idx) => `
+      <div class="checklist-row" data-draft-stage-idx="${idx}" style="align-items:center;">
+        <span class="badge badge-purple" style="flex-shrink:0;">Stage ${idx + 1}</span>
+        <input class="input draft-stage-name" style="flex:1;min-width:140px;" value="${esc(st.name)}" placeholder="Stage name *" />
+        <input class="input draft-stage-desc" style="flex:1.4;min-width:160px;" value="${esc(st.description)}" placeholder="Short description (optional)" />
+        <div style="display:flex;gap:4px;flex-shrink:0;">
+          <button type="button" class="btn btn-secondary btn-sm" data-draft-up="${idx}" ${idx === 0 ? 'disabled' : ''}>${fi('angle-up')}</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-draft-down="${idx}" ${idx === draftStages.length - 1 ? 'disabled' : ''}>${fi('angle-down')}</button>
+          <button type="button" class="btn btn-danger btn-sm" data-draft-del="${idx}" ${draftStages.length <= 1 ? 'disabled' : ''}>${fi('trash')}</button>
+        </div>
+      </div>
+    `).join('');
+
+    list.querySelectorAll('[data-draft-up]').forEach((btn) => {
+      btn.onclick = () => {
+        syncDraftInputs();
+        const i = Number(btn.dataset.draftUp);
+        if (i > 0) [draftStages[i - 1], draftStages[i]] = [draftStages[i], draftStages[i - 1]];
+        renderDraftStages();
+      };
+    });
+    list.querySelectorAll('[data-draft-down]').forEach((btn) => {
+      btn.onclick = () => {
+        syncDraftInputs();
+        const i = Number(btn.dataset.draftDown);
+        if (i < draftStages.length - 1) [draftStages[i + 1], draftStages[i]] = [draftStages[i], draftStages[i + 1]];
+        renderDraftStages();
+      };
+    });
+    list.querySelectorAll('[data-draft-del]').forEach((btn) => {
+      btn.onclick = () => {
+        syncDraftInputs();
+        const i = Number(btn.dataset.draftDel);
+        if (draftStages.length > 1) draftStages.splice(i, 1);
+        renderDraftStages();
+      };
+    });
+  }
+
+  renderDraftStages();
+
+  document.getElementById('addModalStageRowBtn').onclick = () => {
+    syncDraftInputs();
+    draftStages.push({ name: '', description: '' });
+    renderDraftStages();
+    const inputs = document.querySelectorAll('.draft-stage-name');
+    inputs[inputs.length - 1]?.focus();
+  };
+
+  document.getElementById('npipCancel').onclick = closeModal;
+  document.getElementById('npipSave').onclick = async () => {
+    syncDraftInputs();
+    const errEl = document.getElementById('npipError');
+    errEl.classList.add('hidden');
+    const name = document.getElementById('newPipName').value.trim();
+    const description = document.getElementById('newPipDesc').value.trim();
+    const cleanStages = draftStages
+      .map((s) => ({ name: s.name.trim(), description: s.description.trim() }))
+      .filter((s) => s.name);
+
+    if (!name) {
+      errEl.textContent = 'Pipeline name is required.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (cleanStages.length === 0) {
+      errEl.textContent = 'Add at least one stage with a name.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const saveBtn = document.getElementById('npipSave');
+    saveBtn.disabled = true;
+    try {
+      const res = await api('/api/pipelines', {
+        method: 'POST',
+        body: JSON.stringify({ name, description, stages: cleanStages })
+      });
+      closeModal();
+      await loadMeta();
+      showToast(`Pipeline "${res.pipeline.name}" created with ${res.pipeline.stages.length} stages`);
+      await navigate('pipeline', { pipelineId: res.pipeline.id });
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove('hidden');
+      showToast(err.message, true);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  };
+}
+
+function openEditPipelineModal(pipeline) {
+  if (!pipeline) return;
+  openModal(
+    `Edit Pipeline — ${pipeline.name}`,
+    `
+      <div class="form-grid">
+        <div class="form-group full"><label>Pipeline Name *</label><input id="epName" class="input" value="${esc(pipeline.name)}" required /></div>
+        <div class="form-group full"><label>Description</label><textarea id="epDesc" class="textarea">${esc(pipeline.description || '')}</textarea></div>
+      </div>
+    `,
+    `
+      ${pipeline.is_default ? '' : `<button class="btn btn-danger" id="epDelete" style="margin-right:auto;">${fi('trash')} Delete Pipeline</button>`}
+      <button class="btn btn-secondary" id="epCancel">Cancel</button>
+      <button class="btn btn-primary" id="epSave">Save Pipeline</button>
+    `
+  );
+  document.getElementById('epCancel').onclick = closeModal;
+  document.getElementById('epSave').onclick = async () => {
+    try {
+      await api(`/api/pipelines/${pipeline.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: document.getElementById('epName').value,
+          description: document.getElementById('epDesc').value
+        })
+      });
+      closeModal();
+      await loadMeta();
+      showToast('Pipeline updated');
+      await navigate('pipeline', { pipelineId: pipeline.id });
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  };
+  if (document.getElementById('epDelete')) {
+    document.getElementById('epDelete').onclick = async () => {
+      try {
+        await api(`/api/pipelines/${pipeline.id}`, { method: 'DELETE' });
+        closeModal();
+        await loadMeta();
+        showToast('Pipeline deleted');
+        await navigate('pipeline', { pipelineId: 'pip-short-sale' });
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+  }
+}
+
+function openNewStageModal(pipeline) {
+  if (!pipeline) return;
+  const draftChecklist = [];
+
+  openModal(
+    `Add New Stage to ${pipeline.name}`,
+    `
+      <div id="nsError" class="auth-error hidden"></div>
+      <div class="form-grid">
+        <div class="form-group full"><label>Stage Name *</label><input id="nsName" class="input" placeholder="e.g. Title Clearance" required /></div>
+        <div class="form-group full"><label>Description</label><input id="nsDesc" class="input" placeholder="What happens in this stage?" /></div>
+        <div class="form-group full">
+          <label>Standard Checklist Items for this Stage (optional)</label>
+          <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <input id="nsNewChecklistInput" class="input" placeholder="Type a checklist task and click Add..." />
+            <button type="button" class="btn btn-secondary btn-sm" id="nsAddChecklistBtn" style="flex-shrink:0;">${fi('plus')} Add</button>
+          </div>
+          <div id="nsChecklistList" class="checklist-list"></div>
+        </div>
+        <div class="form-group full">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="nsApplyExisting" />
+            Also add these checklist items to existing properties in this pipeline
+          </label>
+        </div>
+      </div>
+    `,
+    `<button class="btn btn-secondary" id="nsCancel">Cancel</button><button class="btn btn-primary" id="nsSave">${fi('plus')} Add Stage</button>`
+  );
+
+  function renderDraftChecklist() {
+    const list = document.getElementById('nsChecklistList');
+    if (draftChecklist.length === 0) {
+      list.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">No checklist items added yet (you can also add them later in Checklist Templates).</div>';
+      return;
+    }
+    list.innerHTML = draftChecklist.map((title, idx) => `
+      <div class="checklist-row" style="padding:8px 12px;">
+        <div class="checklist-title">${idx + 1}. ${esc(title)}</div>
+        <button type="button" class="btn btn-danger btn-sm" data-ns-del-chk="${idx}">${fi('trash')}</button>
+      </div>
+    `).join('');
+    list.querySelectorAll('[data-ns-del-chk]').forEach((btn) => {
+      btn.onclick = () => {
+        draftChecklist.splice(Number(btn.dataset.nsDelChk), 1);
+        renderDraftChecklist();
+      };
+    });
+  }
+
+  function addChecklistItemFromInput() {
+    const inp = document.getElementById('nsNewChecklistInput');
+    const val = inp.value.trim();
+    if (!val) return;
+    draftChecklist.push(val);
+    inp.value = '';
+    renderDraftChecklist();
+    inp.focus();
+  }
+
+  renderDraftChecklist();
+  document.getElementById('nsAddChecklistBtn').onclick = addChecklistItemFromInput;
+  document.getElementById('nsNewChecklistInput').onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addChecklistItemFromInput();
+    }
+  };
+
+  document.getElementById('nsCancel').onclick = closeModal;
+  document.getElementById('nsSave').onclick = async () => {
+    const errEl = document.getElementById('nsError');
+    errEl.classList.add('hidden');
+    addChecklistItemFromInput();
+    const name = document.getElementById('nsName').value.trim();
+    if (!name) {
+      errEl.textContent = 'Stage name is required.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    const saveBtn = document.getElementById('nsSave');
+    saveBtn.disabled = true;
+    try {
+      const res = await api(`/api/pipelines/${pipeline.id}/stages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          description: document.getElementById('nsDesc').value.trim(),
+          checklistItems: draftChecklist,
+          applyToExistingDeals: document.getElementById('nsApplyExisting').checked
+        })
+      });
+      closeModal();
+      await loadMeta();
+      showToast(`Added stage "${res.stage.name}"`);
+      await navigate('pipeline', { pipelineId: pipeline.id, highlightStageId: res.stage.id });
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove('hidden');
+      showToast(err.message, true);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  };
+}
+
+function openEditStageModal(stage, pipeline) {
+  openModal(
+    `Edit Stage — ${stage.name}`,
+    `
+      <div class="form-grid">
+        <div class="form-group full"><label>Stage Name *</label><input id="esName" class="input" value="${esc(stage.name)}" required /></div>
+        <div class="form-group full"><label>Description</label><textarea id="esDesc" class="textarea">${esc(stage.description || '')}</textarea></div>
+        <div class="form-group"><label>Position Order</label><input id="esOrder" type="number" class="input" value="${stage.sort_order}" /></div>
+      </div>
+    `,
+    `
+      <button class="btn btn-danger" id="esDelete" style="margin-right:auto;">${fi('trash')} Delete Stage</button>
+      <button class="btn btn-secondary" id="esCancel">Cancel</button>
+      <button class="btn btn-primary" id="esSave">Save Stage</button>
+    `
+  );
+  document.getElementById('esCancel').onclick = closeModal;
+  document.getElementById('esSave').onclick = async () => {
+    try {
+      await api(`/api/stages/${stage.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: document.getElementById('esName').value,
+          description: document.getElementById('esDesc').value,
+          sortOrder: Number(document.getElementById('esOrder').value || stage.sort_order)
+        })
+      });
+      closeModal();
+      await loadMeta();
+      showToast('Stage updated');
+      await navigate('pipeline', { pipelineId: pipeline.id });
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  };
+  document.getElementById('esDelete').onclick = async () => {
+    try {
+      await api(`/api/stages/${stage.id}`, { method: 'DELETE' });
+      closeModal();
+      await loadMeta();
+      showToast('Stage removed');
+      await navigate('pipeline', { pipelineId: pipeline.id });
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  };
 }
 
 /* ---------------- PROPERTY DETAIL FILE ---------------- */
@@ -1039,6 +1381,7 @@ function renderPropertyDetailsTab(container, data) {
             </select>
           </div>
           <div class="form-group"><label>Foreclosure Auction Date</label><input id="pfForeclosureDate" type="date" class="input" value="${esc(p.foreclosure_date || '')}" /></div>
+          <div class="form-group"><label>Expected Closing Date</label><input id="pfExpectedClosing" type="date" class="input" value="${esc(p.expected_closing_date || '')}" /></div>
           <div class="form-group"><label>Lender / Servicer Name</label><input id="pfLenderName" class="input" value="${esc(p.lender_name)}" /></div>
           <div class="form-group"><label>Assigned Lender Representative</label><input id="pfLenderRep" class="input" value="${esc(p.lender_rep_name)}" /></div>
           <div class="form-group"><label>Lender Rep Contact</label><input id="pfLenderContact" class="input" value="${esc(p.lender_rep_contact)}" /></div>
@@ -1078,6 +1421,7 @@ function renderPropertyDetailsTab(container, data) {
           referralSource: document.getElementById('pfReferral').value,
           assignedMemberId: document.getElementById('pfOwner').value || null,
           foreclosureDate: document.getElementById('pfForeclosureDate').value || null,
+          expectedClosingDate: document.getElementById('pfExpectedClosing').value || null,
           lenderName: document.getElementById('pfLenderName').value,
           lenderRepName: document.getElementById('pfLenderRep').value,
           lenderRepContact: document.getElementById('pfLenderContact').value,
@@ -1099,6 +1443,7 @@ function renderPropertyDetailsTab(container, data) {
       showToast(err.message, true);
     }
   };
+  crmUi.appendPropertyContactsAndSubmissionsPanel(container, data);
 }
 
 function renderPropertyDocumentsTab(container, data) {
@@ -1287,6 +1632,7 @@ function renderPropertyDocumentsTab(container, data) {
       }
     };
   });
+  crmUi.enhancePropertyDocumentsContainer(container, data);
 }
 
 function renderPropertyHistoryTab(container, data) {
@@ -1376,6 +1722,7 @@ function renderPropertyHistoryTab(container, data) {
       showToast(err.message, true);
     }
   };
+  crmUi.appendPropertyFieldAuditLog(container, data);
 }
 
 function renderPropertyRemindersTab(container, data) {
@@ -1604,11 +1951,26 @@ function openPostponementModal(property) {
 
 /* ---------------- TEMPLATE MANAGER ---------------- */
 async function renderTemplates() {
-  const { stages } = await api('/api/templates');
+  const pipelines = state.meta?.pipelines || [];
+  const activePipeline = pipelines.find((p) => p.id === state.selectedTemplatePipelineId) || pipelines[0];
+  if (activePipeline) state.selectedTemplatePipelineId = activePipeline.id;
+
+  const { stages } = await api(`/api/templates?pipelineId=${encodeURIComponent(state.selectedTemplatePipelineId)}`);
   const activeStage = stages.find((s) => s.id === state.selectedTemplateStageId) || stages[0];
+  if (activeStage) state.selectedTemplateStageId = activeStage.id;
   const el = document.getElementById('viewContent');
 
   el.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <label style="font-weight:600;font-size:13px;">Pipeline:</label>
+        <select id="tplPipelineSelect" class="input-select" style="width:240px;">
+          ${pipelines.map((pip) => `<option value="${esc(pip.id)}" ${pip.id === state.selectedTemplatePipelineId ? 'selected' : ''}>${esc(pip.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div style="font-size:12.5px;color:var(--text-muted);">${stages.length} stages in this pipeline</div>
+    </div>
+
     <div style="background:var(--primary-soft);border:1px solid #dcd3ff;border-radius:12px;padding:13px 16px;margin-bottom:16px;font-size:13px;display:flex;align-items:center;gap:10px;">
       <span style="color:var(--primary);font-size:17px;">${fi('shield-check')}</span>
       <div><strong>Safe Template Versioning:</strong> Editing a stage's standard checklist template applies to <strong>new properties only</strong> by default—existing deals remain untouched unless you check <em>"Also apply to existing active deals"</em> or click <em>"Push Missing Items to Existing Deals"</em>.</div>
@@ -1616,18 +1978,19 @@ async function renderTemplates() {
 
     <div class="stage-split">
       <div class="stage-rail">
-        ${stages.map((st) => `
-          <button class="stage-rail-btn ${st.id === activeStage.id ? 'selected' : ''}" data-tpl-stage="${st.id}">
-            <div style="font-weight:700;font-size:12.5px;">${st.id}. ${esc(st.name)}</div>
+        ${stages.map((st, idx) => `
+          <button class="stage-rail-btn ${st.id === activeStage?.id ? 'selected' : ''}" data-tpl-stage="${st.id}">
+            <div style="font-weight:700;font-size:12.5px;">${idx + 1}. ${esc(st.name)}</div>
             <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${st.items.length} standard tasks</div>
           </button>
         `).join('')}
       </div>
 
+      ${activeStage ? `
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">Stage ${activeStage.id}: ${esc(activeStage.name)} Template</h3>
+            <h3 class="card-title">${esc(activeStage.name)} Template</h3>
             <div style="font-size:12.5px;color:var(--text-muted);">${esc(activeStage.description)}</div>
           </div>
           <button class="btn btn-secondary btn-sm" id="syncExistingDealsBtn">${fi('refresh')} Push Missing Items to Existing Deals</button>
@@ -1653,7 +2016,7 @@ async function renderTemplates() {
 
           <form id="addTemplateItemForm" style="border-top:1px solid var(--border);padding-top:14px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-              <input id="tplNewTitle" class="input" style="flex:2;min-width:220px;" placeholder="New standard checklist item for Stage ${activeStage.id}..." required />
+              <input id="tplNewTitle" class="input" style="flex:2;min-width:220px;" placeholder="New standard checklist item for ${esc(activeStage.name)}..." required />
               <select id="tplNewAssignee" class="input-select" style="width:170px;">
                 <option value="">Default assignee...</option>
                 ${state.meta.teamMembers.map((tm) => `<option value="${esc(tm.id)}">${esc(tm.name)}</option>`).join('')}
@@ -1667,8 +2030,15 @@ async function renderTemplates() {
           </form>
         </div>
       </div>
+      ` : '<div class="card"><div class="card-body">No stages in this pipeline yet.</div></div>'}
     </div>
   `;
+
+  document.getElementById('tplPipelineSelect').onchange = (e) => {
+    state.selectedTemplatePipelineId = e.target.value;
+    state.selectedTemplateStageId = null;
+    renderTemplates();
+  };
 
   el.querySelectorAll('[data-tpl-stage]').forEach((btn) => {
     btn.onclick = () => {
@@ -1676,6 +2046,8 @@ async function renderTemplates() {
       renderTemplates();
     };
   });
+
+  if (!activeStage) return;
 
   document.getElementById('addTemplateItemForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -2188,10 +2560,18 @@ async function renderGhlView() {
 
 /* ---------------- MODAL: NEW PROPERTY LEAD ---------------- */
 function openNewPropertyModal() {
+  const pipelines = state.meta?.pipelines || [];
+  const defaultPipId = state.selectedPipelineId || pipelines[0]?.id || 'pip-short-sale';
+
   openModal(
-    'Enter New Short-Sale Property Lead',
+    'Enter New Property Lead',
     `
       <div class="form-grid">
+        <div class="form-group full"><label>Pipeline *</label>
+          <select id="npPipeline" class="input-select">
+            ${pipelines.map((pip) => `<option value="${esc(pip.id)}" ${pip.id === defaultPipId ? 'selected' : ''}>${esc(pip.name)} (${pip.stages.length} stages)</option>`).join('')}
+          </select>
+        </div>
         <div class="form-group full"><label>Property Street Address *</label><input id="npAddress" class="input" placeholder="e.g. 512 Biscayne Way" required /></div>
         <div class="form-group"><label>City</label><input id="npCity" class="input" placeholder="Tampa" /></div>
         <div class="form-group"><label>State / ZIP</label><div style="display:flex;gap:8px;"><input id="npState" class="input" placeholder="FL" style="width:70px;" /><input id="npZip" class="input" placeholder="33602" /></div></div>
@@ -2215,6 +2595,7 @@ function openNewPropertyModal() {
   document.getElementById('npCancelBtn').onclick = closeModal;
   document.getElementById('npSaveBtn').onclick = async () => {
     const payload = {
+      pipelineId: document.getElementById('npPipeline').value,
       address: document.getElementById('npAddress').value.trim(),
       city: document.getElementById('npCity').value.trim(),
       state: document.getElementById('npState').value.trim(),
@@ -2233,12 +2614,13 @@ function openNewPropertyModal() {
     }
     try {
       const res = await api('/api/properties', { method: 'POST', body: JSON.stringify(payload) });
-      const createdId = res.property.id;
       closeModal();
-      showToast('New property lead created with all 12 stage checklists');
-      state.selectedPropertyTab = 'checklists';
-      state.selectedStageInProperty = 1;
-      await navigate('property', { propertyId: createdId });
+      showToast('New property lead created with full pipeline checklists');
+      // Show full pipeline stages by default (not single stage)
+      await navigate('pipeline', {
+        pipelineId: res.property.pipeline_id,
+        highlightStageId: res.property.current_stage_id
+      });
     } catch (err) {
       showToast(err.message, true);
     }
